@@ -3,6 +3,8 @@
 // The core modules are only wired up to the UI on Windows; elsewhere they exist for the tests.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+#[macro_use]
+mod i18n;
 mod adblock;
 mod config;
 mod crx;

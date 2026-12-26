@@ -307,6 +307,7 @@ pub fn create_environment(
         // The crate defaults to the SDK version (Edge 145+). Company VDIs often lag behind, so
         // accept any runtime from 100 on; newer features are detected with `cast()` at use.
         options.set_target_compatible_browser_version(MIN_RUNTIME_VERSION.to_string());
+        options.set_language(crate::i18n::current().tag().to_string());
         options.set_additional_browser_arguments(browser_args);
         options.set_are_browser_extensions_enabled(true);
     }
@@ -315,7 +316,7 @@ pub fn create_environment(
         done(match (result, env) {
             (Ok(()), Some(env)) => Ok(env),
             (Err(e), _) => Err(hresult_message(&e)),
-            (Ok(()), None) => Err("WebView2 沒有回傳環境".into()),
+            (Ok(()), None) => Err(crate::i18n::tr("WebView2 沒有回傳環境").into()),
         });
         Ok(())
     }));
@@ -344,7 +345,7 @@ pub fn create_controller(
         done(match (result, controller) {
             (Ok(()), Some(c)) => Ok(c),
             (Err(e), _) => Err(hresult_message(&e)),
-            (Ok(()), None) => Err("WebView2 沒有回傳控制器".into()),
+            (Ok(()), None) => Err(crate::i18n::tr("WebView2 沒有回傳控制器").into()),
         });
         Ok(())
     }));
@@ -359,7 +360,7 @@ pub fn create_controller(
                     .CreateCoreWebView2ControllerWithOptions(parent, &options, &handler)
                     .map_err(|e| hresult_message(&e));
             }
-            return Err("這個版本的 WebView2 Runtime 不支援無痕模式".into());
+            return Err(crate::i18n::tr("這個版本的 WebView2 Runtime 不支援無痕模式").into());
         }
         env.CreateCoreWebView2Controller(parent, &handler).map_err(|e| hresult_message(&e))
     }
@@ -832,7 +833,7 @@ impl WebView {
     /// Captures the page as a PNG.
     pub fn capture_png(&self, done: impl FnOnce(Result<Vec<u8>, String>) + 'static) {
         let Some(stream) = (unsafe { windows::Win32::UI::Shell::SHCreateMemStream(None) }) else {
-            done(Err("無法建立影像緩衝區".into()));
+            done(Err(crate::i18n::tr("無法建立影像緩衝區").into()));
             return;
         };
         let for_read = stream.clone();
@@ -1131,7 +1132,7 @@ pub fn add_extension(
         done(match (result, ext) {
             (Ok(()), Some(ext)) => extension_info(&ext).map_err(|e| hresult_message(&e)),
             (Err(e), _) => Err(hresult_message(&e)),
-            (Ok(()), None) => Err("沒有回傳擴充功能".into()),
+            (Ok(()), None) => Err(crate::i18n::tr("沒有回傳擴充功能").into()),
         });
         Ok(())
     }));
@@ -1157,7 +1158,7 @@ pub fn change_extension(
             Ok(list) => list.into_iter().find(|e| extension_info(e).is_ok_and(|i| i.id == id)),
             Err(e) => return done(Err(e)),
         };
-        let Some(ext) = ext else { return done(Err("找不到這個擴充功能".into())) };
+        let Some(ext) = ext else { return done(Err(crate::i18n::tr("找不到這個擴充功能").into())) };
         let outcome = unsafe {
             match change {
                 ExtensionChange::Enable(enabled) => {

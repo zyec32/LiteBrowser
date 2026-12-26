@@ -27,6 +27,12 @@ To download manually, follow these steps.
 3. LiteBrowser requires the **Microsoft Edge WebView2 Runtime**. Windows 11 includes it, and Windows 10 usually has it installed with Edge.
    If LiteBrowser reports that WebView2 is missing at startup, [install the runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703).
 
+## Interface language
+
+Open **⋮ → Settings** (Настройки / 設定). In the first row, choose **English**, **Русский** or **繁體中文**. Close the window and reopen LiteBrowser to apply the change. New profiles start in English. Existing profiles without a language setting keep Traditional Chinese.
+
+For the multilingual build, use the Windows artifact from [this fork's Build workflow](https://github.com/zyec32/LiteBrowser/actions/workflows/build.yml). The Scoop package and upstream downloads above are the original builds. This fork checks only its own releases for updates and ignores pending upstream downloads.
+
 ## Tab states
 
 Check the icon to the left of the tab title.
@@ -204,6 +210,7 @@ You can also specify a folder with the `LITEBROWSER_DATA` environment variable.
 
 | Setting | Default | Description |
 |---|---|---|
+| `language` | `"en"` | Interface language (`"en"`, `"ru"` or `"zh-TW"`). Restart to apply. |
 | `max_live_tabs` | 2 | Number of tabs that keep their pages loaded, including the current tab |
 | `suspend_after_secs` | 30 | Seconds in the background before a tab freezes |
 | `discard_after_mins` | 15 | Minutes in the background before a tab is discarded |

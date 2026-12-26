@@ -53,7 +53,7 @@ pub struct Profile {
 
 impl Profile {
     pub fn label(&self) -> String {
-        format!("{}（{}）", self.kind.label(), self.name)
+        localized_format!("{}（{}）", "{} ({})", "{} ({})", self.kind.label(), self.name)
     }
 }
 
@@ -183,11 +183,11 @@ pub fn detect_profiles(local_appdata: &Path, roaming_appdata: &Path) -> Vec<Prof
 /// Copies a database to a scratch folder so it can be read while the browser holds a lock on it.
 pub(crate) fn copy_db(src: &Path, scratch: &Path, name: &str) -> Result<PathBuf, String> {
     if !src.is_file() {
-        return Err(format!("找不到 {}", src.display()));
+        return Err(localized_format!("找不到 {}", "Cannot find {}", "Не удалось найти {}", src.display()));
     }
     std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
     let dst = scratch.join(name);
-    std::fs::copy(src, &dst).map_err(|e| format!("無法讀取 {}（請先關閉該瀏覽器）：{e}", src.display()))?;
+    std::fs::copy(src, &dst).map_err(|e| localized_format!("無法讀取 {}（請先關閉該瀏覽器）：{e}", "Cannot read {}. Close the source browser first. Error: {e}", "Не удалось прочитать {}. Сначала закройте исходный браузер. Ошибка: {e}", src.display()))?;
     for suffix in ["-wal", "-journal"] {
         let side = PathBuf::from(format!("{}{suffix}", src.display()));
         let side_dst = PathBuf::from(format!("{}{suffix}", dst.display()));
@@ -200,7 +200,7 @@ pub(crate) fn copy_db(src: &Path, scratch: &Path, name: &str) -> Result<PathBuf,
 }
 
 pub(crate) fn open_db(path: &Path) -> Result<rusqlite::Connection, String> {
-    rusqlite::Connection::open(path).map_err(|e| format!("無法開啟 {}：{e}", path.display()))
+    rusqlite::Connection::open(path).map_err(|e| localized_format!("無法開啟 {}：{e}", "Cannot open {}: {e}", "Не удалось открыть {}: {e}", path.display()))
 }
 
 // ---------------------------------------------------------------------------------------------

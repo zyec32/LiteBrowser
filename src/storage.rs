@@ -53,6 +53,18 @@ pub enum FolderEntry {
 /// bookmarks", the bookmarks bar keeps it at its right end.
 pub const OTHER_FOLDER: &str = "其他書籤";
 
+/// Translate only the reserved root. Keep user names and stored paths unchanged.
+pub fn folder_label(path: &str) -> String {
+    replace_root(path, OTHER_FOLDER, crate::i18n::tr(OTHER_FOLDER))
+}
+
+fn replace_root(path: &str, from: &str, to: &str) -> String {
+    match path.strip_prefix(from) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
+        _ => path.to_owned(),
+    }
+}
+
 /// "a / b/" → "a/b".
 fn normalize_folder(folder: &str) -> String {
     folder.split('/').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("/")
@@ -137,7 +149,13 @@ impl Bookmarks {
             let title = title.trim();
             b.title = if title.is_empty() { url.to_string() } else { title.to_string() };
             b.url = url.to_string();
-            b.folder = normalize_folder(folder);
+            let edited = normalize_folder(folder);
+            let label = crate::i18n::tr(OTHER_FOLDER);
+            b.folder = if b.folder.split('/').next() == Some(OTHER_FOLDER) {
+                replace_root(&edited, label, OTHER_FOLDER)
+            } else {
+                edited
+            };
             self.dirty = true;
         }
     }
@@ -373,7 +391,7 @@ pub fn suggestions(
         let is_search = target == search_url.replace("{}", &crate::url_input::encode_query(query.trim()));
         out.push(Suggestion {
             kind: if is_search { SuggestionKind::Search } else { SuggestionKind::Url },
-            title: if is_search { format!("搜尋「{}」", query.trim()) } else { target.clone() },
+            title: if is_search { localized_format!("搜尋「{}」", "Search for “{}”", "Искать «{}»", query.trim()) } else { target.clone() },
             url: target,
         });
     } else {
@@ -491,10 +509,10 @@ impl Session {
 pub fn relative_time(then: u64, now: u64) -> String {
     let d = now.saturating_sub(then);
     match d {
-        0..=59 => "剛剛".into(),
-        60..=3599 => format!("{} 分鐘前", d / 60),
-        3600..=86_399 => format!("{} 小時前", d / 3600),
-        _ => format!("{} 天前", d / 86_400),
+        0..=59 => crate::i18n::tr("剛剛").into(),
+        60..=3599 => localized_format!("{} 分鐘前", "{} min ago", "{} мин назад", d / 60),
+        3600..=86_399 => localized_format!("{} 小時前", "{} h ago", "{} ч назад", d / 3600),
+        _ => localized_format!("{} 天前", "{} d ago", "{} дн. назад", d / 86_400),
     }
 }
 

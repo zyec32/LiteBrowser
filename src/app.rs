@@ -265,6 +265,9 @@ pub fn run() {
         }
     };
 
+    let config = Config::load(&paths.config());
+    crate::i18n::init(config.as_ref().map_or(crate::i18n::Language::English, |cfg| cfg.language));
+
     // Install a build downloaded last time, before any window or WebView2 exists.
     if let Ok(exe) = std::env::current_exe() {
         match update::apply_staged(&paths.root, &exe) {
@@ -301,6 +304,8 @@ pub fn run() {
             return;
         }
     };
+    ui.global::<I18n>().on_lookup(|key| crate::i18n::tr(key.as_str()).into());
+    ui.global::<I18n>().set_ready(true);
     wire_callbacks(&ui);
     // Alt+F4, or "close window" from the taskbar or Task Manager. Our own ways out (the close
     // button, 結束, the last tab) log themselves in `App::quit`.
@@ -309,7 +314,7 @@ pub fn run() {
         slint::CloseRequestResponse::HideWindow
     });
 
-    let app = App::new(ui.clone_strong(), paths, launch_url);
+    let app = App::new(ui.clone_strong(), paths, launch_url, config);
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
     start_mcp_server();
@@ -468,8 +473,8 @@ fn bookmark_menu_items(
 fn tab_menu_label(title: &str, url: &str, private: bool) -> String {
     const MAX_CHARS: usize = 60;
     let text = match (title.trim(), url.trim()) {
-        ("", "") if private => "無痕分頁",
-        ("", "") => "新分頁",
+        ("", "") if private => crate::i18n::tr("無痕分頁"),
+        ("", "") => crate::i18n::tr("新分頁"),
         ("", url) => url,
         (title, _) => title,
     };
@@ -782,8 +787,8 @@ struct App {
 }
 
 impl App {
-    fn new(ui: AppWindow, paths: Paths, launch_url: Option<String>) -> Self {
-        let (cfg, cfg_error) = match Config::load(&paths.config()) {
+    fn new(ui: AppWindow, paths: Paths, launch_url: Option<String>, config: Result<Config, String>) -> Self {
+        let (cfg, cfg_error) = match config {
             Ok(cfg) => (cfg, None),
             Err(e) => (Config::default(), Some(e)),
         };
@@ -934,7 +939,7 @@ impl App {
             Event::ExtensionDownloaded(result) => self.on_extension_downloaded(result),
             Event::ExtensionChanged(result) => {
                 if let Err(e) = result {
-                    self.ui.set_extensions_message(format!("操作失敗：{e}").into());
+                    self.ui.set_extensions_message(localized_format!("操作失敗：{e}", "Operation failed: {e}", "Ошибка операции: {e}").into());
                 }
                 self.request_extension_list();
             }
@@ -992,8 +997,7 @@ impl App {
             Err(e) => {
                 log!("WebView2 environment failed: {e}");
                 self.ui.set_notice(
-                    format!(
-                        "無法啟動 Microsoft Edge WebView2：{e}\n請確認已安裝 WebView2 Runtime（{WEBVIEW2_DOWNLOAD}），然後重新開啟 LiteBrowser。"
+                    localized_format!("無法啟動 Microsoft Edge WebView2：{e}\n請確認已安裝 WebView2 Runtime（{WEBVIEW2_DOWNLOAD}），然後重新開啟 LiteBrowser。", "Cannot start Microsoft Edge WebView2: {e}\nCheck that the WebView2 Runtime is installed ({WEBVIEW2_DOWNLOAD}), then reopen LiteBrowser.", "Не удалось запустить Microsoft Edge WebView2: {e}\nПроверьте, установлен ли WebView2 Runtime ({WEBVIEW2_DOWNLOAD}), и снова откройте LiteBrowser."
                     )
                     .into(),
                 );
@@ -1198,7 +1202,7 @@ impl App {
                     Ok(()) => log!("registered as a browser; opened Windows' Default apps"),
                     Err(e) => {
                         log!("cannot register as a browser: {e}");
-                        self.set_status("無法向 Windows 登記為瀏覽器");
+                        self.set_status(crate::i18n::tr("無法向 Windows 登記為瀏覽器"));
                     }
                 }
             }
@@ -1266,7 +1270,7 @@ impl App {
                 let idx = self.insert_tab(count, String::new(), String::new(), None);
                 self.tabs[idx].private = true;
                 self.activate(idx);
-                self.set_status("無痕分頁：不會留下 Cookie、歷史紀錄或快取");
+                self.set_status(crate::i18n::tr("無痕分頁：不會留下 Cookie、歷史紀錄或快取"));
             }
             Shortcut::CloseTab => self.close_tab(self.active),
             Shortcut::ReopenClosedTab => {
@@ -1290,7 +1294,7 @@ impl App {
                 if storage::is_recordable(&tab.url) {
                     let added = self.bookmarks.toggle(&tab.url.clone(), &tab.title.clone());
                     self.bookmarks.save_if_dirty();
-                    self.set_status(if added { "已加入書籤" } else { "已移除書籤" });
+                    self.set_status(if added { crate::i18n::tr("已加入書籤") } else { crate::i18n::tr("已移除書籤") });
                     self.refresh_bookmarks();
                     self.refresh_toolbar();
                 }
@@ -1305,9 +1309,9 @@ impl App {
                     match self.last_download.as_deref().and_then(Path::parent) {
                         Some(dir) => {
                             win::shell_open(dir);
-                            self.set_status("這個分頁不能顯示下載清單，已開啟下載資料夾");
+                            self.set_status(crate::i18n::tr("這個分頁不能顯示下載清單，已開啟下載資料夾"));
                         }
-                        None => self.set_status("下載清單要在網頁分頁中開啟"),
+                        None => self.set_status(crate::i18n::tr("下載清單要在網頁分頁中開啟")),
                     }
                 }
             }
@@ -1384,6 +1388,9 @@ impl App {
         let id = self.next_id;
         self.next_id += 1;
         let mut tab = Tab::new(id, url, title);
+        if let Some((_, _, key)) = INTERNAL_PAGES.iter().find(|p| p.1 == tab.url) {
+            tab.title = crate::i18n::tr(key).to_owned();
+        }
         tab.opener = opener;
         tab.last_active_ms = self.now_ms();
         tab.favicon = self.favicons.get(&tab.url).unwrap_or_default();
@@ -1426,7 +1433,7 @@ impl App {
                 FolderEntry::Folder(..) => None,
             })
             .collect();
-        if urls.len() < ASK_FROM || platform::confirm(&format!("要開啟這個資料夾裡的 {} 個書籤嗎？", urls.len())) {
+        if urls.len() < ASK_FROM || platform::confirm(&localized_format!("要開啟這個資料夾裡的 {} 個書籤嗎？", "Open all {} bookmarks in this folder?", "Открыть все закладки из папки ({} шт.)?", urls.len())) {
             self.open_in_tabs(urls, front);
         }
     }
@@ -1590,7 +1597,7 @@ impl App {
         tab.url = url;
         self.session_dirty = true;
         if page != Page::Web {
-            tab.title = INTERNAL_PAGES.iter().find(|p| p.0 == page).map_or("", |p| p.2).to_string();
+            tab.title = INTERNAL_PAGES.iter().find(|p| p.0 == page).map_or("", |p| crate::i18n::tr(p.2)).to_string();
             tab.favicon = Image::default();
             tab.drop_view();
             // A WebView still on its way is closed when it arrives (on_view_created).
@@ -1637,7 +1644,7 @@ impl App {
             if let Some(req) = pending.borrow_mut().take() {
                 req.complete_handled();
             }
-            self.set_status(&format!("無法建立網頁：{e}"));
+            self.set_status(&localized_format!("無法建立網頁：{e}", "Cannot create page: {e}", "Не удалось создать страницу: {e}"));
         }
     }
 
@@ -1667,7 +1674,7 @@ impl App {
                 WebView::attach(controller, &env, id, blocklist).map_err(|e| e.message().to_string())
             }
             (Err(e), _) => Err(e),
-            (Ok(_), None) => Err("WebView2 環境已關閉".into()),
+            (Ok(_), None) => Err(crate::i18n::tr("WebView2 環境已關閉").into()),
         };
         match attached {
             Ok(view) => {
@@ -1712,7 +1719,7 @@ impl App {
                 if let Some(req) = new_window {
                     req.complete_handled();
                 }
-                self.set_status(&format!("無法建立網頁：{e}"));
+                self.set_status(&localized_format!("無法建立網頁：{e}", "Cannot create page: {e}", "Не удалось создать страницу: {e}"));
             }
         }
         self.refresh_all();
@@ -2023,7 +2030,7 @@ impl App {
                 log!("tab {id}: page renderer gone; {}", if is_active { "reloading" } else { "discarded" });
                 self.tabs[idx].drop_view();
                 if is_active {
-                    self.set_status("分頁的網頁程序結束了，已重新載入");
+                    self.set_status(crate::i18n::tr("分頁的網頁程序結束了，已重新載入"));
                     self.ensure_view(idx);
                 }
                 self.refresh_all();
@@ -2147,11 +2154,11 @@ impl App {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         match state {
             DownloadState::Completed => {
-                self.set_status(&format!("已下載 {name}"));
+                self.set_status(&localized_format!("已下載 {name}", "Downloaded {name}", "Загружено: {name}"));
                 self.last_download = Some(path);
                 self.ui.set_download_done(true);
             }
-            DownloadState::Interrupted => self.set_status(&format!("下載失敗：{name}")),
+            DownloadState::Interrupted => self.set_status(&localized_format!("下載失敗：{name}", "Download failed: {name}", "Ошибка загрузки: {name}")),
             DownloadState::InProgress | DownloadState::Canceled => {}
         }
         self.ui.set_downloads_visible(true);
@@ -2175,7 +2182,7 @@ impl App {
         self.extensions_synced = false;
         self.extension_host = None;
         self.extension_host_creating = false;
-        self.set_status("WebView2 已重新啟動");
+        self.set_status(crate::i18n::tr("WebView2 已重新啟動"));
         self.create_environment();
     }
 
@@ -2262,6 +2269,7 @@ impl App {
 
     fn settings_data(&self) -> SettingsData {
         SettingsData {
+            language: self.cfg.language.tag().into(),
             max_live_tabs: self.cfg.max_live_tabs as i32,
             suspend_after_secs: self.cfg.suspend_after_secs as i32,
             discard_after_mins: self.cfg.discard_after_mins as i32,
@@ -2284,6 +2292,7 @@ impl App {
     fn save_settings(&mut self, s: SettingsData) {
         let old = self.cfg.clone();
         self.cfg = Config {
+            language: crate::i18n::Language::from_tag(s.language.as_str()),
             max_live_tabs: s.max_live_tabs.max(1) as usize,
             suspend_after_secs: s.suspend_after_secs.max(0) as u64,
             discard_after_mins: s.discard_after_mins.max(0) as u64,
@@ -2336,9 +2345,9 @@ impl App {
             || old.mcp_host != self.cfg.mcp_host
             || old.mcp_port != self.cfg.mcp_port;
         self.set_status(match (saved.is_ok(), needs_restart) {
-            (false, _) => "設定無法寫入檔案",
-            (true, true) => "設定已儲存；GPU／廣告封鎖／MCP 的變更在重新啟動後生效",
-            (true, false) => "設定已儲存",
+            (false, _) => crate::i18n::tr("設定無法寫入檔案"),
+            (true, true) => crate::i18n::tr("設定已儲存；GPU／廣告封鎖／MCP 的變更在重新啟動後生效"),
+            (true, false) => crate::i18n::tr("設定已儲存"),
         });
         self.apply_policy(None);
     }
@@ -2379,7 +2388,7 @@ impl App {
             }
             Err(e) => {
                 log!("extension host WebView failed: {e}");
-                self.ui.set_extensions_message(format!("無法讀取擴充功能：{e}").into());
+                self.ui.set_extensions_message(localized_format!("無法讀取擴充功能：{e}", "Cannot read extensions: {e}", "Не удалось прочитать список расширений: {e}").into());
             }
         }
     }
@@ -2387,7 +2396,7 @@ impl App {
     /// Installs extension folders that were not installed yet (or all of them when `force`).
     fn sync_extensions(&mut self, force: bool) {
         let Some(profile) = self.any_profile() else {
-            self.ui.set_extensions_message(NO_EXTENSION_PROFILE.into());
+            self.ui.set_extensions_message(crate::i18n::tr(NO_EXTENSION_PROFILE).into());
             return;
         };
         self.extensions_synced = true;
@@ -2410,7 +2419,7 @@ impl App {
         }
         if force {
             self.ui.set_extensions_message(
-                if started == 0 { "擴充功能資料夾裡沒有可安裝的擴充功能（需要含 manifest.json 的資料夾）。" } else { "安裝中…" }.into(),
+                if started == 0 { crate::i18n::tr("擴充功能資料夾裡沒有可安裝的擴充功能（需要含 manifest.json 的資料夾）。") } else { crate::i18n::tr("安裝中…") }.into(),
             );
             if started == 0 {
                 self.request_extension_list();
@@ -2422,12 +2431,12 @@ impl App {
         match result {
             Ok(info) => {
                 log!("extension installed: {} ({})", info.name, info.id);
-                self.ui.set_extensions_message(format!("已安裝「{}」，重新整理網頁後生效。", info.name).into());
+                self.ui.set_extensions_message(localized_format!("已安裝「{}」，重新整理網頁後生效。", "Installed “{}”. Reload the page to activate it.", "Установлено расширение «{}». Обновите страницу, чтобы включить его.", info.name).into());
                 self.installed_extensions.insert(folder, info.id);
             }
             Err(e) => {
                 log!("extension {folder} failed: {e}");
-                self.ui.set_extensions_message(format!("「{folder}」安裝失敗：{e}").into());
+                self.ui.set_extensions_message(localized_format!("「{folder}」安裝失敗：{e}", "Installation failed for “{folder}”: {e}", "Не удалось установить «{folder}»: {e}").into());
                 // Remember the failure too so it is not retried on every start; "重新載入" retries.
                 self.installed_extensions.insert(folder, String::new());
             }
@@ -2448,7 +2457,7 @@ impl App {
             None if self.extension_host_creating => {}
             None => {
                 self.models.extensions.set_vec(Vec::new());
-                self.ui.set_extensions_message(NO_EXTENSION_PROFILE.into());
+                self.ui.set_extensions_message(crate::i18n::tr(NO_EXTENSION_PROFILE).into());
             }
         }
     }
@@ -2457,7 +2466,7 @@ impl App {
         match result {
             Ok(list) => {
                 if list.is_empty() && self.ui.get_extensions_message().is_empty() {
-                    self.ui.set_extensions_message("目前沒有安裝擴充功能。".into());
+                    self.ui.set_extensions_message(crate::i18n::tr("目前沒有安裝擴充功能。").into());
                 }
                 self.models.extensions.set_vec(
                     list.into_iter()
@@ -2465,7 +2474,7 @@ impl App {
                         .collect::<Vec<_>>(),
                 );
             }
-            Err(e) => self.ui.set_extensions_message(format!("無法讀取擴充功能：{e}").into()),
+            Err(e) => self.ui.set_extensions_message(localized_format!("無法讀取擴充功能：{e}", "Cannot read extensions: {e}", "Не удалось прочитать список расширений: {e}").into()),
         }
     }
 
@@ -2476,19 +2485,18 @@ impl App {
         }
         let Some((id, stores)) = crx::parse_store_url(input) else {
             self.ui.set_extensions_message(
-                "看不出擴充功能 ID。請貼上商店頁面的網址，例如 https://chromewebstore.google.com/detail/名稱/擴充功能ID \
-                 或 https://microsoftedge.microsoft.com/addons/detail/名稱/擴充功能ID。"
+                crate::i18n::tr("看不出擴充功能 ID。請貼上商店頁面的網址，例如 https://chromewebstore.google.com/detail/名稱/擴充功能ID 或 https://microsoftedge.microsoft.com/addons/detail/名稱/擴充功能ID。")
                     .into(),
             );
             return;
         };
         if self.any_profile().is_none() {
-            self.ui.set_extensions_message(NO_EXTENSION_PROFILE.into());
+            self.ui.set_extensions_message(crate::i18n::tr(NO_EXTENSION_PROFILE).into());
             return;
         }
         self.extension_installing = true;
         self.ui.set_extension_installing(true);
-        self.ui.set_extensions_message(format!("正在下載 {id}…").into());
+        self.ui.set_extensions_message(localized_format!("正在下載 {id}…", "Downloading {id}…", "Загрузка {id}…").into());
 
         let dir = self.paths.extensions_dir();
         std::thread::spawn(move || {
@@ -2505,7 +2513,7 @@ impl App {
             Ok(folder) => folder,
             Err(e) => {
                 log!("store install failed: {e}");
-                self.ui.set_extensions_message(format!("下載失敗：{e}").into());
+                self.ui.set_extensions_message(localized_format!("下載失敗：{e}", "Download failed: {e}", "Ошибка загрузки: {e}").into());
                 return;
             }
         };
@@ -2516,10 +2524,10 @@ impl App {
         // here or, without a profile yet, at the next sync.
         self.installed_extensions.remove(&folder);
         let Some(profile) = self.any_profile() else {
-            self.ui.set_extensions_message(format!("已下載「{name}」，但 WebView2 尚未就緒，請稍候按「重新載入」。").into());
+            self.ui.set_extensions_message(localized_format!("已下載「{name}」，但 WebView2 尚未就緒，請稍候按「重新載入」。", "Downloaded “{name}”. WebView2 is still starting. Click Reload later.", "Расширение «{name}» загружено. WebView2 ещё запускается. Позже нажмите «Обновить».").into());
             return;
         };
-        self.ui.set_extensions_message(format!("已下載「{name}」，正在安裝…").into());
+        self.ui.set_extensions_message(localized_format!("已下載「{name}」，正在安裝…", "Downloaded “{name}”. Installing…", "Расширение «{name}» загружено. Установка…").into());
         webview::add_extension(&profile, &path, move |result| {
             post(Event::ExtensionInstalled { folder, result });
         });
@@ -2530,7 +2538,7 @@ impl App {
             Some(profile) => {
                 webview::change_extension(&profile, id, change, |result| post(Event::ExtensionChanged(result)))
             }
-            None => self.ui.set_extensions_message(NO_EXTENSION_PROFILE.into()),
+            None => self.ui.set_extensions_message(crate::i18n::tr(NO_EXTENSION_PROFILE).into()),
         }
     }
 
@@ -2546,7 +2554,7 @@ impl App {
         }
         self.update_checking = true;
         self.ui.set_update_checking(true);
-        self.ui.set_update_status("正在檢查…".into());
+        self.ui.set_update_status(crate::i18n::tr("正在檢查…").into());
         let root = self.paths.root.clone();
         std::thread::spawn(move || {
             let report = |step: UpdateStep| {
@@ -2563,7 +2571,7 @@ impl App {
                         }
                         Err(e) => {
                             log!("update download failed: {e}");
-                            report(UpdateStep::Failed(format!("下載失敗：{e}")));
+                            report(UpdateStep::Failed(localized_format!("下載失敗：{e}", "Download failed: {e}", "Ошибка загрузки: {e}")));
                         }
                     }
                 }
@@ -2573,7 +2581,7 @@ impl App {
                 }
                 Err(e) => {
                     log!("update check failed: {e}");
-                    report(UpdateStep::Failed(format!("檢查失敗：{e}")));
+                    report(UpdateStep::Failed(localized_format!("檢查失敗：{e}", "Check failed: {e}", "Ошибка проверки: {e}")));
                 }
             }
         });
@@ -2582,16 +2590,16 @@ impl App {
     fn on_update(&mut self, step: UpdateStep) {
         let status = match step {
             UpdateStep::Downloading(version) => {
-                self.ui.set_update_status(format!("正在下載 {version}…").into());
+                self.ui.set_update_status(localized_format!("正在下載 {version}…", "Downloading {version}…", "Загрузка {version}…").into());
                 return;
             }
             UpdateStep::Ready(version) => {
-                self.ui.set_notice(format!("已下載新版 {version}，重新啟動 LiteBrowser 即可更新。").into());
+                self.ui.set_notice(localized_format!("已下載新版 {version}，重新啟動 LiteBrowser 即可更新。", "Version {version} downloaded. Restart LiteBrowser to update.", "Версия {version} загружена. Перезапустите LiteBrowser для обновления.").into());
                 self.ui.set_update_ready(true);
                 self.ui.set_update_downloaded(version.clone().into());
-                format!("已下載 {version}，重新啟動即可更新")
+                localized_format!("已下載 {version}，重新啟動即可更新", "Downloaded {version}. Restart to update.", "Версия {version} загружена. Перезапустите браузер для обновления.")
             }
-            UpdateStep::UpToDate => "已是最新版本".to_string(),
+            UpdateStep::UpToDate => crate::i18n::tr("已是最新版本").to_string(),
             UpdateStep::Failed(e) => e,
         };
         self.ui.set_update_status(status.into());
@@ -2754,10 +2762,10 @@ impl App {
 
     fn refresh_status(&self) {
         let resident = self.tabs.iter().filter(|t| t.residency() != Residency::Discarded).count();
-        let mut status = format!("分頁 {}（保留網頁 {}）", self.tabs.len(), resident);
+        let mut status = localized_format!("分頁 {}（保留網頁 {}）", "Tabs: {} (loaded: {})", "Вкладок: {} (загружено: {})", self.tabs.len(), resident);
         let blocked = webview::blocked_requests();
         if blocked > 0 {
-            status.push_str(&format!(" · 已封鎖 {blocked} 個請求"));
+            status.push_str(&localized_format!(" · 已封鎖 {blocked} 個請求", " · Blocked requests: {blocked}", " · Заблокировано запросов: {blocked}"));
         }
         if !self.status_message.is_empty() {
             status.push_str(" · ");
@@ -2767,9 +2775,9 @@ impl App {
 
         if self.usage.bytes > 0 {
             let mb = self.usage.bytes / (1024 * 1024);
-            let mut text = format!("記憶體 {mb} MB / {} MB（{} 個程序）", self.cfg.memory_budget_mb, self.usage.processes);
+            let mut text = localized_format!("記憶體 {mb} MB / {} MB（{} 個程序）", "Memory: {mb} MB / {} MB (processes: {})", "Память: {mb} МБ / {} МБ (процессов: {})", self.cfg.memory_budget_mb, self.usage.processes);
             if self.system_memory_free > 0 {
-                text.push_str(&format!("　系統剩餘 {} MB", self.system_memory_free / (1024 * 1024)));
+                text.push_str(&localized_format!("　系統剩餘 {} MB", " · Free: {} MB", " · Свободно: {} МБ", self.system_memory_free / (1024 * 1024)));
             }
             self.ui.set_memory_text(text.into());
             self.ui.set_memory_over(mb > self.cfg.memory_budget_mb);
@@ -2783,7 +2791,7 @@ impl App {
             .iter()
             .map(|b| LinkData {
                 title: b.title.as_str().into(),
-                detail: b.folder.as_str().into(),
+                detail: storage::folder_label(&b.folder).into(),
                 url: b.url.as_str().into(),
                 ..LinkData::default()
             })
@@ -2887,26 +2895,26 @@ impl App {
         let (id, releasable) = (tab.id, idx != self.active && tab.view.is_some() && !tab.creating);
         // The size the measurement put on this tab, so the user can see what releasing it buys.
         let release = match (tab.bytes >> 20, tab.unsaved) {
-            (0, false) => "釋放分頁".to_string(),
-            (0, true) => "釋放分頁（有未送出的輸入）".to_string(),
-            (mb, false) => format!("釋放分頁（目前 {mb} MB）"),
-            (mb, true) => format!("釋放分頁（目前 {mb} MB，有未送出的輸入）"),
+            (0, false) => crate::i18n::tr("釋放分頁").to_string(),
+            (0, true) => crate::i18n::tr("釋放分頁（有未送出的輸入）").to_string(),
+            (mb, false) => localized_format!("釋放分頁（目前 {mb} MB）", "Discard tab ({mb} MB)", "Выгрузить вкладку ({mb} МБ)"),
+            (mb, true) => localized_format!("釋放分頁（目前 {mb} MB，有未送出的輸入）", "Discard tab ({mb} MB, unsent input)", "Выгрузить вкладку ({mb} МБ, есть несохранённые данные)"),
         };
         let menu = vec![
-            MenuItem::entry(1, if pinned { "取消釘選" } else { "釘選分頁" }),
-            MenuItem::entry(2, "複製分頁"),
-            MenuItem::entry(10, "開新無痕分頁"),
-            MenuItem::entry(3, "重新載入"),
-            MenuItem::entry(12, if tab.muted { "取消分頁靜音" } else { "將分頁靜音" }),
+            MenuItem::entry(1, if pinned { crate::i18n::tr("取消釘選") } else { crate::i18n::tr("釘選分頁") }),
+            MenuItem::entry(2, crate::i18n::tr("複製分頁")),
+            MenuItem::entry(10, crate::i18n::tr("開新無痕分頁")),
+            MenuItem::entry(3, crate::i18n::tr("重新載入")),
+            MenuItem::entry(12, if tab.muted { crate::i18n::tr("取消分頁靜音") } else { crate::i18n::tr("將分頁靜音") }),
             if releasable { MenuItem::entry(11, release) } else { MenuItem::disabled(release) },
             MenuItem::Separator,
-            MenuItem::entry(4, "往左移"),
-            MenuItem::entry(5, "往右移"),
+            MenuItem::entry(4, crate::i18n::tr("往左移")),
+            MenuItem::entry(5, crate::i18n::tr("往右移")),
             MenuItem::Separator,
-            MenuItem::entry(6, "關閉分頁"),
-            if self.tabs.len() > 1 { MenuItem::entry(7, "關閉其他分頁") } else { MenuItem::disabled("關閉其他分頁") },
-            MenuItem::entry(8, "關閉右側分頁"),
-            if self.closed.is_empty() { MenuItem::disabled("重新開啟關閉的分頁") } else { MenuItem::entry(9, "重新開啟關閉的分頁") },
+            MenuItem::entry(6, crate::i18n::tr("關閉分頁")),
+            if self.tabs.len() > 1 { MenuItem::entry(7, crate::i18n::tr("關閉其他分頁")) } else { MenuItem::disabled(crate::i18n::tr("關閉其他分頁")) },
+            MenuItem::entry(8, crate::i18n::tr("關閉右側分頁")),
+            if self.closed.is_empty() { MenuItem::disabled(crate::i18n::tr("重新開啟關閉的分頁")) } else { MenuItem::entry(9, crate::i18n::tr("重新開啟關閉的分頁")) },
         ];
         match platform::popup_menu(&menu) {
             1 => self.toggle_pin(idx),
@@ -2947,13 +2955,13 @@ impl App {
     fn bookmark_menu(&mut self, idx: usize) {
         let Some(url) = self.bookmarks.items().get(idx).map(|b| b.url.clone()) else { return };
         let menu = vec![
-            MenuItem::entry(1, "開啟"),
-            MenuItem::entry(2, "在新分頁中開啟"),
+            MenuItem::entry(1, crate::i18n::tr("開啟")),
+            MenuItem::entry(2, crate::i18n::tr("在新分頁中開啟")),
             MenuItem::Separator,
-            MenuItem::entry(3, "編輯…"),
-            MenuItem::entry(4, "刪除"),
+            MenuItem::entry(3, crate::i18n::tr("編輯…")),
+            MenuItem::entry(4, crate::i18n::tr("刪除")),
             MenuItem::Separator,
-            MenuItem::entry(5, "書籤列依名稱排序"),
+            MenuItem::entry(5, crate::i18n::tr("書籤列依名稱排序")),
         ];
         match platform::popup_menu(&menu) {
             1 => self.open_url(url),
@@ -2967,8 +2975,8 @@ impl App {
 
     /// A bookmarks-bar folder's right-click menu.
     fn bookmark_folder_context_menu(&mut self, path: &str) {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        let menu = vec![MenuItem::entry(1, format!("「{name}」依名稱排序")), MenuItem::entry(2, "書籤列依名稱排序")];
+        let name = if path == OTHER_FOLDER { crate::i18n::tr(OTHER_FOLDER) } else { path.rsplit('/').next().unwrap_or(path) };
+        let menu = vec![MenuItem::entry(1, localized_format!("「{name}」依名稱排序", "Sort “{name}” by name", "Сортировать «{name}» по имени")), MenuItem::entry(2, crate::i18n::tr("書籤列依名稱排序"))];
         match platform::popup_menu(&menu) {
             1 => self.sort_bookmarks(path),
             2 => self.sort_bookmarks(""),
@@ -3019,6 +3027,8 @@ impl App {
                     return;
                 }
             };
+            editor.global::<I18n>().on_lookup(|key| crate::i18n::tr(key.as_str()).into());
+            editor.global::<I18n>().set_ready(true);
             let action = |a: EditorAction| move || post(Event::Ui(UiEvent::BookmarkEditor(a)));
             editor.on_save(action(EditorAction::Save));
             editor.on_cancel(action(EditorAction::Cancel));
@@ -3034,7 +3044,7 @@ impl App {
         // A bookmark without a real name shows an empty field, as on the bookmarks page.
         editor.set_name_text(if title == url { SharedString::new() } else { title.into() });
         editor.set_url_text(url.clone().into());
-        editor.set_folder_text(folder.into());
+        editor.set_folder_text(storage::folder_label(&folder).into());
 
         // Hang it below the pointer, where the menu was, kept inside the browser window.
         let scale = self.ui.window().scale_factor();
@@ -3256,7 +3266,7 @@ impl App {
             .filter(|&i| i < self.import_profiles.len())
             .collect();
         if selected.is_empty() {
-            self.ui.set_import_message("請先勾選至少一個設定檔。".into());
+            self.ui.set_import_message(crate::i18n::tr("請先勾選至少一個設定檔。").into());
             return;
         }
         let what = import::Selection { bookmarks: want_bookmarks, history: want_history };
@@ -3289,7 +3299,7 @@ impl App {
         self.history.save_if_dirty();
         self.refresh_bookmarks();
         self.refresh_top_sites();
-        let mut msg = format!("已匯入 {n_bm} 個書籤、{n_hist} 筆歷史紀錄。");
+        let mut msg = localized_format!("已匯入 {n_bm} 個書籤、{n_hist} 筆歷史紀錄。", "Imported bookmarks: {n_bm}. History entries: {n_hist}.", "Импортировано закладок: {n_bm}. Записей истории: {n_hist}.");
         if !errors.is_empty() {
             msg.push('\n');
             msg.push_str(&errors.join("\n"));
@@ -3308,10 +3318,10 @@ impl App {
                 pending.add_csv(path);
                 let _ = pending.save(&pending_path);
                 self.ui.set_import_message(
-                    format!("已排入 {} 筆密碼，請重新啟動 LiteBrowser 以完成匯入。", logins.len()).into(),
+                    localized_format!("已排入 {} 筆密碼，請重新啟動 LiteBrowser 以完成匯入。", "Passwords queued: {}. Restart LiteBrowser to finish importing.", "Паролей в очереди: {}. Перезапустите LiteBrowser для завершения импорта.", logins.len()).into(),
                 );
             }
-            Err(e) => self.ui.set_import_message(format!("讀取 CSV 失敗：{e}").into()),
+            Err(e) => self.ui.set_import_message(localized_format!("讀取 CSV 失敗：{e}", "Cannot read CSV: {e}", "Не удалось прочитать CSV: {e}").into()),
         }
     }
 
@@ -3333,7 +3343,7 @@ impl App {
                 Ok(logins) => logins,
                 Err(e) => {
                     log!("cannot read saved passwords: {e}");
-                    self.ui.set_passwords_message("無法讀取密碼資料庫，請稍後再試。".into());
+                    self.ui.set_passwords_message(crate::i18n::tr("無法讀取密碼資料庫，請稍後再試。").into());
                     Vec::new()
                 }
             }
@@ -3391,7 +3401,7 @@ impl App {
         if data.revealed {
             data.password = SharedString::new();
         } else {
-            data.password = self.decrypt_password(id).unwrap_or_else(|| "（無法解密）".into()).into();
+            data.password = self.decrypt_password(id).unwrap_or_else(|| crate::i18n::tr("（無法解密）").into()).into();
         }
         data.revealed = !data.revealed;
         self.models.passwords.set_row_data(row, data);
@@ -3400,9 +3410,9 @@ impl App {
     fn copy_password(&mut self, id: usize) {
         let Some(hwnd) = self.hwnd else { return };
         match self.decrypt_password(id) {
-            Some(password) if platform::copy_secret_to_clipboard(hwnd, &password) => self.set_status("已複製密碼"),
-            Some(_) => self.set_status("無法存取剪貼簿，請再試一次"),
-            None => self.set_status("無法解密這個密碼"),
+            Some(password) if platform::copy_secret_to_clipboard(hwnd, &password) => self.set_status(crate::i18n::tr("已複製密碼")),
+            Some(_) => self.set_status(crate::i18n::tr("無法存取剪貼簿，請再試一次")),
+            None => self.set_status(crate::i18n::tr("無法解密這個密碼")),
         }
     }
 
@@ -3587,7 +3597,7 @@ impl App {
                     self.open_devtools();
                 }
             }
-            _ => self.set_status("請先開啟網頁再使用開發人員工具"),
+            _ => self.set_status(crate::i18n::tr("請先開啟網頁再使用開發人員工具")),
         }
     }
 
@@ -3632,10 +3642,10 @@ impl App {
     fn devtools_frontend_url(&self, page_url: &str) -> Result<String, String> {
         let port = devtools::read_active_port(&self.paths.webview_data().join("EBWebView"))
             .or_else(|| devtools::read_active_port(&self.paths.webview_data()))
-            .ok_or("找不到 DevTools 連接埠")?;
+            .ok_or(crate::i18n::tr("找不到 DevTools 連接埠"))?;
         let targets = devtools::fetch_targets(port)?;
-        let target = devtools::pick_target(&targets, page_url).ok_or("找不到可偵錯的網頁")?;
-        devtools::frontend_url(port, target).ok_or_else(|| "無法組出 DevTools 網址".to_string())
+        let target = devtools::pick_target(&targets, page_url).ok_or(crate::i18n::tr("找不到可偵錯的網頁"))?;
+        devtools::frontend_url(port, target).ok_or_else(|| crate::i18n::tr("無法組出 DevTools 網址").to_string())
     }
 
     fn on_devtools_view_created(&mut self, result: Result<ICoreWebView2Controller, String>) {
@@ -3673,28 +3683,28 @@ impl App {
     fn main_menu(&mut self, x: f32, y: f32) {
         let bar = self.cfg.show_bookmarks_bar;
         let menu = vec![
-            MenuItem::entry(1, "新分頁\tCtrl+T"),
-            MenuItem::entry(2, "新無痕分頁\tCtrl+Shift+N"),
+            MenuItem::entry(1, crate::i18n::tr("新分頁\tCtrl+T")),
+            MenuItem::entry(2, crate::i18n::tr("新無痕分頁\tCtrl+Shift+N")),
             MenuItem::Separator,
-            MenuItem::entry(3, "歷史紀錄\tCtrl+H"),
-            MenuItem::entry(4, "下載\tCtrl+J"),
-            MenuItem::entry(5, "書籤\tCtrl+Shift+O"),
-            MenuItem::Entry { id: 6, label: "顯示書籤列".into(), checked: bar, enabled: true, icon: None },
+            MenuItem::entry(3, crate::i18n::tr("歷史紀錄\tCtrl+H")),
+            MenuItem::entry(4, crate::i18n::tr("下載\tCtrl+J")),
+            MenuItem::entry(5, crate::i18n::tr("書籤\tCtrl+Shift+O")),
+            MenuItem::Entry { id: 6, label: crate::i18n::tr("顯示書籤列").into(), checked: bar, enabled: true, icon: None },
             if self.closed.is_empty() {
-                MenuItem::disabled("重新開啟關閉的分頁\tCtrl+Shift+T")
+                MenuItem::disabled(crate::i18n::tr("重新開啟關閉的分頁\tCtrl+Shift+T"))
             } else {
-                MenuItem::entry(7, "重新開啟關閉的分頁\tCtrl+Shift+T")
+                MenuItem::entry(7, crate::i18n::tr("重新開啟關閉的分頁\tCtrl+Shift+T"))
             },
             MenuItem::Separator,
-            MenuItem::entry(8, "全螢幕\tF11"),
-            MenuItem::entry(9, "開發人員工具\tF12"),
+            MenuItem::entry(8, crate::i18n::tr("全螢幕\tF11")),
+            MenuItem::entry(9, crate::i18n::tr("開發人員工具\tF12")),
             MenuItem::Separator,
-            MenuItem::entry(14, "密碼"),
-            MenuItem::entry(10, "擴充功能"),
-            MenuItem::entry(11, "從其他瀏覽器匯入…"),
-            MenuItem::entry(12, "設定"),
+            MenuItem::entry(14, crate::i18n::tr("密碼")),
+            MenuItem::entry(10, crate::i18n::tr("擴充功能")),
+            MenuItem::entry(11, crate::i18n::tr("從其他瀏覽器匯入…")),
+            MenuItem::entry(12, crate::i18n::tr("設定")),
             MenuItem::Separator,
-            MenuItem::entry(13, "結束"),
+            MenuItem::entry(13, crate::i18n::tr("結束")),
         ];
         let scale = self.ui.window().scale_factor();
         match platform::popup_menu_below(&menu, (x * scale).round() as i32, (y * scale).round() as i32, true) {
@@ -3723,13 +3733,13 @@ impl App {
     /// The omnibox's edit menu, native so it is not hidden under the WebView like a Slint popup.
     fn address_menu(&mut self) {
         let menu = vec![
-            MenuItem::entry(1, "復原"),
+            MenuItem::entry(1, crate::i18n::tr("復原")),
             MenuItem::Separator,
-            MenuItem::entry(2, "剪下"),
-            MenuItem::entry(3, "複製"),
-            MenuItem::entry(4, "貼上"),
+            MenuItem::entry(2, crate::i18n::tr("剪下")),
+            MenuItem::entry(3, crate::i18n::tr("複製")),
+            MenuItem::entry(4, crate::i18n::tr("貼上")),
             MenuItem::Separator,
-            MenuItem::entry(5, "全選"),
+            MenuItem::entry(5, crate::i18n::tr("全選")),
         ];
         // A right click no longer takes the focus from the page (win.rs), and pasting into the
         // bar must leave the keyboard there.

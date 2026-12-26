@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 /// Where releases are published.
-pub const RELEASES_API: &str = "https://api.github.com/repos/linzeyan/LiteBrowser/releases/latest";
+pub const RELEASES_API: &str = "https://api.github.com/repos/zyec32/LiteBrowser/releases/latest";
 
 /// A release newer than what is running.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,7 +73,7 @@ pub fn parse_release(json: &str, current: &str) -> Option<Available> {
 
 /// Where a downloaded build waits for the next start.
 pub fn staged_exe(data_dir: &Path) -> PathBuf {
-    data_dir.join("update").join("LiteBrowser.exe")
+    data_dir.join("update-zyec32").join("LiteBrowser.exe")
 }
 
 /// The name the outgoing executable is renamed to.
@@ -105,13 +105,13 @@ pub fn apply_staged(data_dir: &Path, exe: &Path) -> Applied {
         Ok(meta) if meta.len() > 1024 => {}
         _ => {
             let _ = std::fs::remove_file(&staged);
-            return Applied::Failed("下載的檔案不完整，已丟棄".into());
+            return Applied::Failed(crate::i18n::tr("下載的檔案不完整，已丟棄").into());
         }
     }
 
     let retired = retired_exe(exe);
     if let Err(e) = std::fs::rename(exe, &retired) {
-        return Applied::Failed(format!("無法移開舊版：{e}"));
+        return Applied::Failed(localized_format!("無法移開舊版：{e}", "Cannot move the old version: {e}", "Не удалось переместить старую версию: {e}"));
     }
     match std::fs::rename(&staged, exe).or_else(|_| std::fs::copy(&staged, exe).map(|_| ())) {
         Ok(()) => {
@@ -121,7 +121,7 @@ pub fn apply_staged(data_dir: &Path, exe: &Path) -> Applied {
         Err(e) => {
             // Put the old one back so the browser still starts.
             let _ = std::fs::rename(&retired, exe);
-            Applied::Failed(format!("無法安裝新版：{e}"))
+            Applied::Failed(localized_format!("無法安裝新版：{e}", "Cannot install the new version: {e}", "Не удалось установить новую версию: {e}"))
         }
     }
 }
@@ -132,13 +132,13 @@ pub fn download(release: &Available, data_dir: &Path) -> Result<(), String> {
     // 200 MB is far more than the real binary and still bounded.
     let bytes = crate::net::get(&release.exe_url, "application/octet-stream", 200 * 1024 * 1024)?;
     if bytes.len() < 1024 || &bytes[..2] != b"MZ" {
-        return Err("下載的檔案不是 Windows 執行檔".into());
+        return Err(crate::i18n::tr("下載的檔案不是 Windows 執行檔").into());
     }
     let staged = staged_exe(data_dir);
     if let Some(parent) = staged.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("無法建立更新資料夾：{e}"))?;
+        std::fs::create_dir_all(parent).map_err(|e| localized_format!("無法建立更新資料夾：{e}", "Cannot create update folder: {e}", "Не удалось создать папку обновлений: {e}"))?;
     }
-    crate::paths::write_atomic(&staged, &bytes).map_err(|e| format!("無法寫入更新檔：{e}"))
+    crate::paths::write_atomic(&staged, &bytes).map_err(|e| localized_format!("無法寫入更新檔：{e}", "Cannot write update file: {e}", "Не удалось записать обновление: {e}"))
 }
 
 /// Asks GitHub whether there is a newer release. Windows-only: it needs WinHTTP.
@@ -202,6 +202,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn fork_never_installs_a_pending_upstream_download() {
+        assert!(RELEASES_API.contains("/zyec32/LiteBrowser/"));
+        assert_ne!(staged_exe(Path::new("data")), Path::new("data/update/LiteBrowser.exe"));
     }
 
     #[test]

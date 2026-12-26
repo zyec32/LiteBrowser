@@ -14,6 +14,9 @@ pub enum DevtoolsDock {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// Older profiles without a language keep the original Traditional Chinese UI.
+    #[serde(default)]
+    pub language: crate::i18n::Language,
     /// Search URL used when the address bar input is not a URL. `{}` is replaced by the query.
     pub search_url: String,
     /// Maximum number of tabs that keep a WebView (running or frozen), including the current tab.
@@ -59,6 +62,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            language: crate::i18n::Language::English,
             search_url: "https://www.google.com/search?q={}".into(),
             max_live_tabs: 2,
             suspend_after_secs: 30,
@@ -89,7 +93,7 @@ impl Config {
         match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str::<Config>(&text)
                 .map(Config::sanitized)
-                .map_err(|e| format!("config.toml 格式錯誤，已使用預設值：{e}")),
+                .map_err(|e| localized_format!("config.toml 格式錯誤，已使用預設值：{e}", "Invalid config.toml. Using defaults: {e}", "Ошибка в config.toml. Используются настройки по умолчанию: {e}")),
             Err(_) => {
                 let cfg = Config::default();
                 let _ = cfg.save(path);
@@ -142,6 +146,26 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_survives_a_restart_and_old_profiles_keep_their_settings() {
+        use crate::i18n::Language;
+        let path = std::env::temp_dir().join(format!("litebrowser-lang-{}.toml", std::process::id()));
+        let mut cfg = Config::load(&path).unwrap();
+        assert_eq!(cfg.language, Language::English);
+        std::fs::write(&path, "max_live_tabs = 7\ndark_mode = true").unwrap();
+        cfg = Config::load(&path).unwrap();
+        assert_eq!(cfg.language, Language::TraditionalChinese);
+        for tag in ["ru", "en", "zh-TW"] {
+            cfg.language = Language::from_tag(tag);
+            cfg.save(&path).unwrap();
+            let loaded = Config::load(&path).unwrap();
+            assert_eq!(loaded.language.tag(), tag);
+            assert!(loaded.dark_mode);
+            assert_eq!(loaded.max_live_tabs, 7);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn missing_fields_use_defaults() {

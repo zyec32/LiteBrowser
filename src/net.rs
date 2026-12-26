@@ -33,11 +33,11 @@ struct Url<'a> {
 }
 
 fn parse_url(url: &str) -> Result<Url<'_>, String> {
-    let (scheme, rest) = url.split_once("://").ok_or_else(|| format!("網址格式不對：{url}"))?;
+    let (scheme, rest) = url.split_once("://").ok_or_else(|| localized_format!("網址格式不對：{url}", "Invalid URL: {url}", "Неверный адрес: {url}"))?;
     let secure = match scheme.to_ascii_lowercase().as_str() {
         "https" => true,
         "http" => false,
-        other => return Err(format!("不支援的協定：{other}")),
+        other => return Err(localized_format!("不支援的協定：{other}", "Unsupported protocol: {other}", "Неподдерживаемый протокол: {other}")),
     };
     let split = rest.find('/').unwrap_or(rest.len());
     let (authority, path) = rest.split_at(split);
@@ -49,7 +49,7 @@ fn parse_url(url: &str) -> Result<Url<'_>, String> {
         _ => (authority, if secure { 443 } else { 80 }),
     };
     if host.is_empty() {
-        return Err(format!("網址沒有主機名稱：{url}"));
+        return Err(localized_format!("網址沒有主機名稱：{url}", "URL has no host: {url}", "Адрес без имени хоста: {url}"));
     }
     Ok(Url { host, port, path, secure })
 }
@@ -75,11 +75,11 @@ fn send(url: &str, accept: &str, follow_redirects: bool) -> Result<Response, Str
             0,
         ));
         if session.0.is_null() {
-            return Err("無法建立 WinHTTP 工作階段".into());
+            return Err(crate::i18n::tr("無法建立 WinHTTP 工作階段").into());
         }
         let connect = Handle(WinHttpConnect(session.0, &HSTRING::from(parsed.host), parsed.port, 0));
         if connect.0.is_null() {
-            return Err(format!("無法連線到 {}", parsed.host));
+            return Err(localized_format!("無法連線到 {}", "Cannot connect to {}", "Не удалось подключиться к {}", parsed.host));
         }
         let flags = if parsed.secure { WINHTTP_FLAG_SECURE } else { Default::default() };
         let request = Handle(WinHttpOpenRequest(
@@ -92,19 +92,19 @@ fn send(url: &str, accept: &str, follow_redirects: bool) -> Result<Response, Str
             flags,
         ));
         if request.0.is_null() {
-            return Err("無法建立 HTTP 要求".into());
+            return Err(crate::i18n::tr("無法建立 HTTP 要求").into());
         }
         if !follow_redirects {
             let option = WINHTTP_DISABLE_REDIRECTS.to_ne_bytes();
             WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&option))
-                .map_err(|e| format!("無法設定 HTTP 要求：{e}"))?;
+                .map_err(|e| localized_format!("無法設定 HTTP 要求：{e}", "Cannot configure HTTP request: {e}", "Не удалось настроить HTTP-запрос: {e}"))?;
         }
 
         // GitHub's API needs a User-Agent and an explicit Accept.
         let headers: Vec<u16> =
             format!("User-Agent: LiteBrowser\r\nAccept: {accept}\r\n").encode_utf16().collect();
-        WinHttpSendRequest(request.0, Some(&headers), None, 0, 0, 0).map_err(|e| format!("送出要求失敗：{e}"))?;
-        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|e| format!("沒有收到回應：{e}"))?;
+        WinHttpSendRequest(request.0, Some(&headers), None, 0, 0, 0).map_err(|e| localized_format!("送出要求失敗：{e}", "Cannot send request: {e}", "Ошибка отправки запроса: {e}"))?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|e| localized_format!("沒有收到回應：{e}", "No response received: {e}", "Ответ не получен: {e}"))?;
 
         let mut status: u32 = 0;
         let mut size = std::mem::size_of::<u32>() as u32;
@@ -116,7 +116,7 @@ fn send(url: &str, accept: &str, follow_redirects: bool) -> Result<Response, Str
             &mut size,
             std::ptr::null_mut(),
         )
-        .map_err(|e| format!("讀取狀態碼失敗：{e}"))?;
+        .map_err(|e| localized_format!("讀取狀態碼失敗：{e}", "Cannot read status code: {e}", "Ошибка чтения кода состояния: {e}"))?;
         Ok(Response { request, _connect: connect, _session: session, status })
     }
 }
@@ -125,15 +125,18 @@ fn send(url: &str, accept: &str, follow_redirects: bool) -> Result<Response, Str
 /// `max_bytes` caps the download so a bad URL cannot fill the disk.
 pub fn get(url: &str, accept: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let response = send(url, accept, true)?;
+    if response.status == 404 && url == crate::update::RELEASES_API {
+        return Err(crate::i18n::tr("尚未發佈此分支的版本").into());
+    }
     if !(200..300).contains(&response.status) {
-        return Err(format!("伺服器回應 HTTP {}", response.status));
+        return Err(localized_format!("伺服器回應 HTTP {}", "Server returned HTTP {}", "Сервер вернул HTTP {}", response.status));
     }
     let request = &response.request;
     unsafe {
         let mut body = Vec::new();
         loop {
             let mut available: u32 = 0;
-            WinHttpQueryDataAvailable(request.0, &mut available).map_err(|e| format!("讀取失敗：{e}"))?;
+            WinHttpQueryDataAvailable(request.0, &mut available).map_err(|e| localized_format!("讀取失敗：{e}", "Read failed: {e}", "Ошибка чтения: {e}"))?;
             if available == 0 {
                 break;
             }
@@ -142,13 +145,13 @@ pub fn get(url: &str, accept: &str, max_bytes: usize) -> Result<Vec<u8>, String>
             body.resize(start + want, 0);
             let mut read: u32 = 0;
             WinHttpReadData(request.0, body[start..].as_mut_ptr() as *mut _, want as u32, &mut read)
-                .map_err(|e| format!("讀取失敗：{e}"))?;
+                .map_err(|e| localized_format!("讀取失敗：{e}", "Read failed: {e}", "Ошибка чтения: {e}"))?;
             body.truncate(start + read as usize);
             if read == 0 {
                 break;
             }
             if body.len() > max_bytes {
-                return Err(format!("內容超過 {max_bytes} 位元組上限"));
+                return Err(localized_format!("內容超過 {max_bytes} 位元組上限", "Content exceeds the limit of {max_bytes} bytes", "Превышен лимит в {max_bytes} байт"));
             }
         }
         Ok(body)
@@ -160,7 +163,7 @@ pub fn get(url: &str, accept: &str, max_bytes: usize) -> Result<Vec<u8>, String>
 pub fn redirect_target(url: &str) -> Result<String, String> {
     let response = send(url, "*/*", false)?;
     if !(300..400).contains(&response.status) {
-        return Err(format!("伺服器回應 HTTP {}，不是轉址", response.status));
+        return Err(localized_format!("伺服器回應 HTTP {}，不是轉址", "Server returned HTTP {} instead of a redirect", "Сервер вернул HTTP {} вместо перенаправления", response.status));
     }
     let mut buffer = vec![0u16; 4096];
     let mut size = (buffer.len() * 2) as u32;
@@ -173,7 +176,7 @@ pub fn redirect_target(url: &str) -> Result<String, String> {
             &mut size,
             std::ptr::null_mut(),
         )
-        .map_err(|e| format!("讀取轉址目的地失敗：{e}"))?;
+        .map_err(|e| localized_format!("讀取轉址目的地失敗：{e}", "Cannot read redirect target: {e}", "Ошибка чтения адреса перенаправления: {e}"))?;
     }
     Ok(String::from_utf16_lossy(&buffer[..size as usize / 2]))
 }

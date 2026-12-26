@@ -127,8 +127,8 @@ pub fn search_hint(search_url: &str) -> String {
     // The engine is the label before the public suffix: www.google.com.tw → google.
     let name = ENGINES.iter().find(|(label, _)| host.split('.').any(|part| part == *label)).map(|e| e.1);
     match name {
-        Some(name) => format!("搜尋 {name} 或輸入網址"),
-        None => "搜尋或輸入網址".into(),
+        Some(name) => localized_format!("搜尋 {name} 或輸入網址", "Search {name} or type a URL", "Поиск в {name} или ввод адреса"),
+        None => crate::i18n::tr("搜尋或輸入網址").into(),
     }
 }
 
