@@ -2795,6 +2795,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     if root.import-profiles.length == 0: Text {
+                                        wrap: word-wrap;
                                         text: I18n.translate("找不到已安裝的 Chrome、Edge、Brave 或 Firefox 設定檔。");
                                         color: Theme.dim;
                                     }
@@ -3370,14 +3371,25 @@ export component AppWindow inherits Window {
 
                                     // Raised while chasing a problem, then put back: the higher
                                     // levels fill the file fast.
-                                    SettingRow {
-                                        label: I18n.translate("執行紀錄的詳細程度");
-                                        sub: settings-page.log-level == 0
-                                            ? I18n.translate("一般：啟動、分頁、錯誤。回報問題時附上 litebrowser.log")
-                                            : settings-page.log-level == 1
-                                            ? I18n.translate("詳細：再加上每個操作、網頁的錯誤訊息與被封鎖的請求。查完問題請調回一般")
-                                            : I18n.translate("最詳細：所有事件（含輸入的網址，無痕分頁除外）、每 2 秒的記憶體、視窗訊息。檔案長得很快，查完問題請調回一般");
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: I18n.translate("執行紀錄的詳細程度");
+                                            color: Theme.text;
+                                        }
+                                        Text {
+                                            color: Theme.dim;
+                                            font-size: 12px;
+                                            wrap: word-wrap;
+                                            text: settings-page.log-level == 0
+                                                ? I18n.translate("一般：啟動、分頁、錯誤。回報問題時附上 litebrowser.log")
+                                                : settings-page.log-level == 1
+                                                ? I18n.translate("詳細：再加上每個操作、網頁的錯誤訊息與被封鎖的請求。查完問題請調回一般")
+                                                : I18n.translate("最詳細：所有事件（含輸入的網址，無痕分頁除外）、每 2 秒的記憶體、視窗訊息。檔案長得很快，查完問題請調回一般");
+                                        }
                                         HorizontalLayout {
+                                            alignment: start;
                                             spacing: 8px;
                                             PillButton {
                                                 text: I18n.translate("一般");
@@ -3402,11 +3414,9 @@ export component AppWindow inherits Window {
                                                     settings-page.set-log-level(2);
                                                 }
                                             }
-
-                                            Rectangle {
-                                                width: 8px;
-                                            }
-
+                                        }
+                                        HorizontalLayout {
+                                            alignment: start;
                                             PillButton {
                                                 text: I18n.translate("開啟紀錄檔");
                                                 clicked => {
