@@ -1,281 +1,265 @@
 # LiteBrowser
 
-給記憶體很少的 Windows（例如 VDI）用的輕量分頁瀏覽器。
-介面用 Rust + [Slint](https://slint.dev) 寫，網頁引擎用系統內建的 Microsoft Edge WebView2。
+[繁體中文](README.zh-TW.md)
 
-省記憶體的方式是：**同一時間只讓少數分頁真的活著**，其他分頁凍結或釋放。
+LiteBrowser is a lightweight tabbed browser for Windows systems with limited memory, including virtual desktops (VDI).
+The interface uses Rust and [Slint](https://slint.dev). Microsoft Edge WebView2, included with Windows, renders web pages.
 
-## 安裝與執行
+To save memory, LiteBrowser **keeps only a few tabs active at a time**. It freezes or discards the rest.
 
-用 [Scoop](https://scoop.sh)：
+## Install and run
+
+To install with [Scoop](https://scoop.sh), run
 
 ```powershell
 scoop bucket add linzeyan https://github.com/linzeyan/homebrew-tools
 scoop install linzeyan/litebrowser
 ```
 
-LiteBrowser 會自己更新，這會繞過 Scoop。用 Scoop 安裝的話，在 `config.toml` 設 `auto_update = false`，改用 `scoop update litebrowser` 升級。
+LiteBrowser's built-in updater bypasses Scoop. If you installed with Scoop, set `auto_update = false` in `config.toml` and run `scoop update litebrowser` to upgrade.
 
-或手動下載：
+To download manually, follow these steps.
 
-1. 下載 `LiteBrowser-windows-x64.zip`
-   - 正式版：GitHub 的 **Releases** 頁面
-   - 測試版：GitHub **Actions** → 最新一次 Build → 頁面最下方的 Artifacts
-2. 解壓縮，執行 `LiteBrowser.exe`（單一執行檔，不用安裝）
-3. 需要 **Microsoft Edge WebView2 Runtime**。Windows 11 內建；Windows 10 通常已隨 Edge 安裝。
-   如果開啟時出現找不到 WebView2 的訊息，請安裝：<https://go.microsoft.com/fwlink/p/?LinkId=2124703>
+1. Download `LiteBrowser-windows-x64.zip`.
+   - For a stable build, go to [Releases](https://github.com/linzeyan/LiteBrowser/releases) on GitHub.
+   - For a test build, go to [Actions](https://github.com/linzeyan/LiteBrowser/actions), open the latest **Build** run and scroll down to **Artifacts**.
+2. Extract the archive and run `LiteBrowser.exe`. It's a single executable that requires no installation.
+3. LiteBrowser requires the **Microsoft Edge WebView2 Runtime**. Windows 11 includes it, and Windows 10 usually has it installed with Edge.
+   If LiteBrowser reports that WebView2 is missing at startup, [install the runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703).
 
-## 分頁的狀態
+## Tab states
 
-分頁標題左邊的網站圖示：
+Check the icon to the left of the tab title.
 
-| 圖示 | 意思 | 記憶體 |
+| Icon | State | Memory use |
 |---|---|---|
-| 網站圖示 | 正在執行，或已凍結（背景超過 30 秒，外觀不變） | 正常／較少 |
-| 藍色轉圈 | 載入中 | 正常 |
-| 淡掉的圖示＋灰色標題 | 已釋放（背景超過 15 分鐘，或超過上限） | 幾乎為 0，點回來會重新載入 |
+| Site icon | Running or frozen. After 30 seconds in the background, the tab freezes without changing its appearance. | Normal or reduced |
+| Blue spinner | Loading | Normal |
+| Faded icon and gray title | Discarded after 15 minutes in the background or when a limit is exceeded | Nearly zero. Selecting the tab reloads it. |
 
-- 預設最多 **2 個**分頁保留網頁（含目前分頁），超過時最久沒用的分頁會被釋放。
-- 總記憶體超過上限（預設 500 MB）時，會再釋放**最佔記憶體**的背景分頁。
-- 最近看過的 2 個背景分頁在 5 分鐘內只凍結、不釋放，在幾個分頁之間切來切去不會一直重新載入。
-- **在分頁上按滑鼠右鍵 →「釘選」**。釘選的分頁只會凍結、不會被釋放（適合信箱、ClickUp 這類想一直開著的頁面）。
-- 在網頁欄位**打了字還沒送出**就切到別的分頁，那個分頁也只凍結、不釋放（和 Chrome 一樣）；送出或清空後恢復正常。
-- **正在播放聲音**的分頁只凍結、不釋放，背景的音樂不會被切斷；把分頁靜音後就照常釋放。
-- 分頁上按右鍵 →「釋放分頁」可以立刻釋放它，選單上會顯示這個分頁目前用掉多少記憶體。
-- 中鍵點分頁＝關閉。Ctrl＋點連結（或中鍵點連結）會開成「已釋放」的背景分頁，點過去才載入，不佔記憶體。
-- 右下角狀態列顯示整個瀏覽器（含 WebView2 所有程序）實際用掉的記憶體。
+- By default, up to **2 tabs** keep their pages loaded, including the current tab. When you exceed this limit, LiteBrowser discards the least recently used tab.
+- If total memory use exceeds the budget (500 MB by default), LiteBrowser also discards the background tab **using the most memory**.
+- For 5 minutes after you view them, the two most recently viewed background tabs can freeze but won't be discarded. This avoids repeated reloads when you switch back and forth.
+- **Right-click a tab and choose Pin** to keep it loaded. Pinned tabs can freeze but won't be discarded automatically. This is useful for email, ClickUp and other pages you want to keep open.
+- Like Chrome, LiteBrowser protects tabs with **unsubmitted text in form fields** when you switch away. They can freeze, but automatic discarding resumes only after you submit or clear the text.
+- Tabs **playing audio** can freeze but won't be discarded, so background music keeps playing. Muting a tab makes it eligible for discarding again.
+- Right-click a tab and choose **Discard tab** to discard it immediately. The menu shows how much memory the tab currently uses.
+- Middle-click a tab to close it. Ctrl-click or middle-click a link to open it in a discarded background tab. The page uses no memory until you select the tab and it loads.
+- The status bar at the bottom right shows actual memory use for the entire browser, including all WebView2 processes.
 
-> 注意：被釋放的分頁重新載入後，尚未送出的表單內容會不見。iframe 裡的編輯器（例如 Google 文件）偵測不到有沒有打字，
-> 手動「釋放分頁」也不會檢查；正在輸入重要內容的分頁可以先釘選。
+> **Warning.** Reloading a discarded tab loses any unsubmitted form data. LiteBrowser can't detect typing in editors inside iframes, such as Google Docs.
+> The manual **Discard tab** command also skips this check. Pin the tab before entering important information.
 
-- 關閉**最後一個**分頁會直接關閉瀏覽器（和 Chrome 一樣），而且**下次啟動是空白分頁**；
-  想保留分頁下次繼續，請用視窗右上角的 X 關閉。
-- 分頁上按右鍵會跳出選單：釘選、複製分頁、重新載入、靜音、釋放分頁、往左／往右移、關閉、關閉其他、關閉右側、重新開啟。
-- 釘選的分頁會縮小成只剩圖示，並固定排在最左邊。
-- 播放聲音的分頁在標題右邊顯示喇叭，點一下靜音／取消靜音（釘選的分頁是圖示換成喇叭，用右鍵選單靜音）。
+- Closing the **last tab** closes the browser, as in Chrome. **The next session starts with a blank tab.** To keep your tabs for next time, close the window with the X in the upper-right corner.
+- Right-click a tab to pin, duplicate, reload, mute, discard, move left or right, close, close other tabs, close tabs to the right or reopen a closed tab.
+- Pinned tabs shrink to just their icons and stay at the far left.
+- A speaker appears to the right of the title when a tab plays audio. Click it to mute or unmute. On pinned tabs, the speaker replaces the site icon. Use the right-click menu to mute those tabs.
 
-## 快捷鍵
+## Keyboard shortcuts
 
-| 按鍵 | 功能 |
+| Shortcut | Action |
 |---|---|
-| Ctrl+T / Ctrl+N | 新分頁 |
-| Ctrl+W / Ctrl+F4 | 關閉分頁 |
-| Ctrl+Shift+T | 重新開啟剛關閉的分頁 |
-| Ctrl+Shift+N | 開新無痕分頁（不留 Cookie、歷史與快取） |
-| Ctrl+Tab / Ctrl+Shift+Tab | 下一個 / 上一個分頁 |
-| Ctrl+1 … Ctrl+8 / Ctrl+9 | 切到第 N 個 / 最後一個分頁 |
-| Ctrl+L / Alt+D / F6 | 網址列 |
-| Ctrl+D | 加入 / 移除書籤 |
-| Ctrl+H | 歷史紀錄 |
-| Ctrl+Shift+O | 書籤 |
-| Ctrl+J | 下載清單 |
-| F12 / Ctrl+Shift+I | 開發人員工具（停駐在左側、下方或右側） |
-| F11 | 全螢幕（Esc 離開） |
-| F5 / Ctrl+R | 重新整理 |
-| Alt+← / Alt+→ | 上一頁 / 下一頁 |
-| Ctrl+F | 頁內搜尋（WebView2 內建） |
-| Ctrl+＋ / Ctrl+－ / Ctrl+0 | 縮放／恢復 100%（每個網站記住自己的比例） |
+| Ctrl+T / Ctrl+N | Open a new tab |
+| Ctrl+W / Ctrl+F4 | Close the current tab |
+| Ctrl+Shift+T | Reopen the last closed tab |
+| Ctrl+Shift+N | Open an incognito tab (no retained cookies, history or cache) |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+1 … Ctrl+8 / Ctrl+9 | Switch to the numbered tab / last tab |
+| Ctrl+L / Alt+D / F6 | Focus the address bar |
+| Ctrl+D | Add or remove a bookmark |
+| Ctrl+H | History |
+| Ctrl+Shift+O | Bookmarks |
+| Ctrl+J | Downloads |
+| F12 / Ctrl+Shift+I | Developer tools (docked on the left, bottom or right) |
+| F11 | Toggle full screen (Esc to exit) |
+| F5 / Ctrl+R | Reload |
+| Alt+← / Alt+→ | Back / forward |
+| Ctrl+F | Find in page (built into WebView2) |
+| Ctrl+＋ / Ctrl+－ / Ctrl+0 | Zoom in / out / reset to 100% (saved per site) |
 
-## 功能
+## Features
 
-- 介面比照 Chrome：分頁列在最上方，下面一排是 上一頁／下一頁／重新整理、網址列、擴充功能（拼圖）、
-  ⋮ 選單。⋮ 選單裡有新分頁、新無痕分頁、歷史紀錄、下載、書籤、顯示書籤列、重新開啟關閉的分頁、
-  全螢幕、開發人員工具、擴充功能、從其他瀏覽器匯入、設定、結束
-- 網址列：沒在編輯時省略 `https://`，左邊的圖示代表連線安全性（`http://` 顯示「不安全」）；
-  右邊的星號加入／移除書籤；按右鍵有 復原／剪下／複製／貼上／全選
-- 網址列建議：打的字符合已開著的分頁時，會出現「切換到這個分頁」，選了就切過去，不會再開一份（多一份就多一份記憶體）
-- 縮放：Ctrl＋＋／－／滾輪調整的比例按網站記住，同網站的其他分頁一起套用，分頁被釋放後重新載入也一樣；
-  無痕分頁會套用，但不會記錄
-- 新分頁顯示常去的網站（還沒有歷史紀錄時顯示書籤），點中間的搜尋框就是網址列；框裡的提示會寫出
-  `search_url` 用的搜尋引擎（「搜尋 Google 或輸入網址」），不認得的引擎就只寫「搜尋或輸入網址」
-- 書籤、歷史紀錄、擴充功能、設定、匯入都是**自己的分頁**（同 Chrome 的 chrome:// 頁面），各只開一個，
-  再叫出來就切過去；沒開著的話一律開新分頁，不會蓋掉目前的分頁（空白的新分頁也一樣）
-- 分頁可以**拖曳換位置**（釘選的分頁只在釘選區內移動），按下就切過去，和 Chrome 一樣
-- 深色模式：設定頁最上面的「外觀」。介面變成深色，有深色版面的網站也會跟著換
-- 分頁、書籤（含書籤列，顯示圖示與名稱；沒有名稱就只顯示圖示，可直接編輯名稱與網址；書籤列按右鍵有
-  開啟／在新分頁中開啟／編輯／刪除）、歷史紀錄、網址列建議（書籤＋歷史＋搜尋）、網站圖示（favicon，
-  匯入時也一併帶入原瀏覽器存的圖示）
-- 書籤資料夾：書籤列上的資料夾點一下展開選單（附網站圖示），子資料夾也能逐層展開；在書籤頁編輯
-  「資料夾」欄位即可歸檔，用 `/` 分層，留白＝直接放在書籤列。從其他瀏覽器匯入時保留原本的資料夾，
-  「其他書籤」和 Chrome 一樣固定在書籤列最右邊；書籤列放不下的書籤收進右邊的 » 選單
-- 下載：使用 WebView2 內建的下載清單（Ctrl+J 或 ⋮ 選單 →「下載」）
-- 密碼與表單自動填入：WebView2 內建，第一次登入時會詢問是否儲存
-- 已儲存的密碼：⋮ 選單 →「密碼」（或設定 → 資料 →「密碼」）列出網站與帳號，可搜尋；按眼睛圖示顯示密碼、
-  按複製圖示複製（不會進 Windows 的剪貼簿歷程 Win+V）。目前只能查看，不能在這裡刪除或修改
-- 廣告／追蹤網域封鎖：內建一份小清單，可在 `blocklist.txt` 自行增加（設定 →「編輯清單」用記事本開啟）
-- 擴充功能：可直接貼 Chrome 線上應用程式商店或 Edge 附加元件網站的網址安裝，也支援手動放解壓縮後的資料夾（見下方）
-- 無痕分頁：Ctrl+Shift+N、⋮ 選單或分頁右鍵選單。分頁顯示面具圖示；切到無痕分頁時整個介面
-  變成深色（同 Chrome 的無痕視窗），一眼就分得出來。關掉後不留 Cookie、
-  歷史紀錄、快取或網站圖示，也不會被記進下次要恢復的分頁
-- 預設瀏覽器：設定頁最上面的「設為預設」會向 Windows 登記 LiteBrowser，並打開 Windows 的「預設應用程式」
-  讓你選它（Windows 不允許程式自己改預設瀏覽器）。之後其他程式裡的連結會在 LiteBrowser 開新分頁，
-  視窗縮小著也會跳到前面
-- 關閉時記住分頁（空白的新分頁也算，無痕分頁不算），下次開啟時恢復（恢復的分頁都是「已釋放」狀態，不佔記憶體）
-- 分頁直接貼在視窗最上方（沒有系統標題列）：拖曳分頁列空白處可移動視窗，double-click 最大化，
-  右上角有最小化／最大化／關閉
-- 停駐式開發人員工具：F12 會在網頁**左側、下方或右側**開啟（不再是另開視窗）。拖曳分隔線可調整大小；
-  上方的標題列有停駐位置的三個按鈕和關閉的 X，設定頁也有「開發人員工具的位置」。
-  每次開啟都在 Network 分頁，「保留記錄」和「停用快取」已勾選，不顯示歡迎頁
-- 設定頁改了就自動儲存（數字欄位停手 1 秒後存），不用按儲存
-- 全螢幕：網頁自己要求全螢幕時（YouTube 等影片播放器）會自動隱藏所有工具列，網頁佔滿整個螢幕；
-  F11 也可以自己切換，Esc 離開
+- **Layout.** Like Chrome, LiteBrowser puts tabs at the top. Below them are Back, Forward, Reload, the address bar, Extensions (the puzzle piece) and the ⋮ menu.
+  The menu includes New tab, New incognito tab, History, Downloads, Bookmarks, Show bookmarks bar, Reopen closed tab, Full screen, Developer tools, Extensions, Import from another browser, Settings and Exit.
+- **Address bar.** Outside edit mode, the bar hides `https://`. The icon on the left indicates connection security and shows “Not secure” for `http://`. The star on the right adds or removes a bookmark. Right-click for Undo, Cut, Copy, Paste and Select all.
+- **Suggestions.** If your text matches an open tab, choose “Switch to this tab” to avoid opening a duplicate and using more memory.
+- **Zoom.** Hold Ctrl and press the plus or minus key, or hold Ctrl and scroll the mouse wheel. All tabs on the same site share the zoom level, even after a discarded page reloads. Incognito tabs apply zoom settings without saving changes.
+- **New tabs.** The new tab page shows frequently visited sites, or bookmarks if you have no history yet. Clicking the central search box focuses the address bar. Its prompt names the search engine from `search_url` (“Search Google or type a URL”). For an unknown engine it says “Search or type a URL”.
+- **Built-in pages.** Bookmarks, History, Extensions, Settings and Import each have **their own tab**, like Chrome's `chrome://` pages. Opening one again switches to the existing tab. Otherwise, it always opens a new tab, leaving even a blank current tab intact.
+- **Tab order.** Drag tabs to rearrange them. Pinned tabs move only within the pinned area. As in Chrome, pressing down on a tab selects it immediately.
+- **Dark mode.** Choose **Appearance** at the top of Settings. The interface and sites that support dark themes switch together.
+- **Bookmarks and history.** Address bar suggestions combine bookmarks, history and search results. The bookmarks bar displays site icons (favicons) and names, or just icons for unnamed bookmarks. Edit names and URLs directly. Right-click a bookmark on the bar to open it, open it in a new tab, edit it or delete it. Imports also bring over favicons saved by the original browser.
+- **Bookmark folders.** Click a folder on the bar to open a menu with site icons and browse nested folders. Edit the **Folder** field on the Bookmarks page to organize bookmarks. Separate levels with `/` or leave the field blank to put a bookmark directly on the bar. Imports preserve folders. As in Chrome, **Other bookmarks** stays at the far right. The » menu on the right holds bookmarks that don't fit.
+- **Downloads.** Press Ctrl+J or choose **⋮ → Downloads** for WebView2's built-in download list.
+- **Password and form autofill.** WebView2 offers to save credentials the first time you sign in.
+- **Saved passwords.** Open **⋮ → Passwords** or **Settings → Data → Passwords** to search sites and accounts. Click the eye to reveal a password or the copy icon to copy it without adding it to Windows clipboard history (Win+V). You can currently view passwords here, but you can't edit or delete them.
+- **Ad and tracker blocking.** Supplement the small built-in list of blocked domains in `blocklist.txt`. Choose **Settings → Edit list** to open it in Notepad.
+- **Extensions.** Paste a Chrome Web Store or Microsoft Edge Add-ons URL to install an extension, or add an unpacked folder manually (see below).
+- **Incognito tabs.** Use Ctrl+Shift+N, the ⋮ menu or a tab's right-click menu. A mask marks each incognito tab. Selecting one turns the entire interface dark, like Chrome's incognito window. Closing it leaves no cookies, history, cache or favicons. Incognito tabs are excluded from session restore.
+- **Default browser.** Choose **Set as default** at the top of Settings. LiteBrowser registers with Windows and opens **Default apps** so you can select it. Windows requires you to make this choice yourself. Links from other programs then open in a new LiteBrowser tab and bring the window to the foreground even if minimized.
+- **Session restore.** Closing the window saves tabs, including blank tabs and excluding incognito tabs. They reopen in the discarded state on the next launch, so the pages take up no memory.
+- **Window controls.** Tabs sit at the very top of the window without a system title bar. Drag an empty area of the tab strip to move the window or double-click to maximize. Minimize, maximize and close controls are at the top right.
+- **Docked developer tools.** F12 opens the tools **to the left, below or to the right** of the page in the same window. Drag the divider to resize. The title bar has three docking buttons and an X to close. You can also set **Developer tools position** in Settings. The tools always open on the Network tab with **Preserve log** and **Disable cache** checked and the welcome page hidden.
+- **Automatic saving.** Settings save as you change them. Numeric fields save one second after you stop typing.
+- **Full screen.** When a site such as YouTube requests full screen for video, all toolbars disappear and the page fills the screen. Press F11 to toggle full screen manually or Esc to exit.
 
-## 自動更新
+## Automatic updates
 
-啟動時會到 GitHub 看有沒有新版，有的話在背景下載好，並在上方顯示「已下載新版」和「立即重新啟動」按鈕。
-設定頁的「更新」區塊可以關掉自動更新，也可以按「檢查更新」立刻檢查（有新版一樣先下載好）。
-按下去會存好分頁、關掉、換上新版再開回來；不按也沒關係，下次啟動時會在開視窗之前把執行檔換掉，然後自動重開。
+At startup, LiteBrowser checks GitHub for a new version. If one is available, it downloads in the background. A “New version downloaded” message and a **Restart now** button appear at the top.
+Under **Updates** in Settings, you can turn off automatic updates or choose **Check for updates** to check immediately. A manual check also downloads any available update.
 
-Windows 不允許覆寫執行中的程式，但允許「改名」，所以更新是：把舊的改名移開 → 新的放進原位 →
-重新啟動 → 下次啟動時刪掉改名的舊檔。中途失敗會把舊的放回去，不會變成開不起來。
-關掉自動更新＝設定頁的「自動更新」，或把 `auto_update` 設成 `false`。
+Choose **Restart now** to save your tabs, close LiteBrowser, replace the executable and reopen the browser. If you wait, LiteBrowser replaces the executable before opening a window on the next launch and restarts automatically.
 
-## 讓 LLM 操作（MCP）
+Windows lets a running program rename its executable but prevents overwriting it. LiteBrowser renames the old file, puts the new one in its place and restarts. On the next launch, it deletes the renamed file. If the replacement fails, LiteBrowser restores the old file so the browser can still start.
 
-設定頁的「MCP 服務」區塊打開「開啟 MCP 服務」後重新啟動，LiteBrowser 會開一個 MCP 端點，Claude 等支援 MCP 的
-用戶端可以直接操作這個瀏覽器：列出分頁、開分頁、前往網址、上一頁／下一頁、重新整理、讀取頁面文字或
-HTML、執行 JavaScript（可用來點按鈕、填表單）、截圖（只能截畫面上正在顯示的分頁，背景分頁要先切過去）。
+To disable automatic updates, turn off **Automatic updates** in Settings or set `auto_update` to `false`.
 
-- 網址長這樣：`http://127.0.0.1:<port>/mcp/<token>`，設定頁的「複製網址」可以直接複製，也會寫進資料夾的 `mcp-url.txt`。
-- 預設**只接受本機連線**（`127.0.0.1`），而且網址帶一次性的 token，每次啟動都會換，避免其他程式亂連。
-- 位址和連接埠可以在設定頁改。改成 `0.0.0.0` 就能讓其他電腦連進來（把網址裡的 `127.0.0.1` 換成這台
-  電腦的 IP；第一次啟動時 Windows 防火牆會詢問是否允許，要按「允許」）；但這是沒有加密的 HTTP，
-  拿到網址的人就能操作這個瀏覽器，包括已經登入的網站，只在信任的網路上這樣用。
-- 預設關閉。
+## Control LiteBrowser with an LLM over MCP
 
-## 從其他瀏覽器匯入
+Under **MCP service** in Settings, turn on **Enable MCP service** and restart LiteBrowser. This opens an MCP endpoint for clients such as Claude.
+Clients can list and open tabs, navigate to URLs, go back or forward, reload pages, read page text or HTML, run JavaScript (for example, to click buttons or fill forms) and take screenshots. Screenshots capture only the visible tab. Switch to a background tab first to capture it.
 
-⋮ 選單 →「從其他瀏覽器匯入…」（設定頁的「資料」區也有）。
+- The endpoint URL looks like `http://127.0.0.1:<port>/mcp/<token>`. Choose **Copy URL** in Settings or open `mcp-url.txt` in the data folder.
+- By default, the service **accepts local connections only** (`127.0.0.1`). A fresh token in the URL on each launch helps prevent unwanted connections from other programs.
+- You can change the address and port in Settings. To allow other computers to connect, set the address to `0.0.0.0`, replace `127.0.0.1` in the URL with this computer's IP address and choose **Allow** when Windows Firewall prompts you on first launch.
+  **Use this only on a trusted network.** The service uses unencrypted HTTP. Anyone with the URL can control the browser, including sites where you're signed in.
+- The service is off by default.
 
-- **書籤、歷史紀錄**：會自動偵測 Chrome、Edge、Brave、Firefox 的設定檔，勾選後直接匯入。**匯入前請先關閉該瀏覽器。**
-- **密碼**：基於安全考量，不直接讀取其他瀏覽器的密碼資料庫，而是用「你自己匯出的 CSV」：
-  1. 在原瀏覽器的密碼設定選「匯出密碼」（會要求你驗證身分），存成 CSV。
-  2. 在匯入頁按「選擇密碼 CSV 檔」。
-  3. **重新啟動 LiteBrowser** 一次，密碼就會寫入並可自動填入。
-  這種做法也能正確處理 Chrome 新版的 app-bound 加密（直接讀取會失敗）。
-- 登入用的 Cookie 不會轉移；匯入密碼後，第一次登入各網站用自動填入一鍵帶入即可。
+## Import from another browser
 
-## 擴充功能
+Choose **⋮ → Import from another browser…** or go to **Data** in Settings.
 
-### 從 Chrome 線上應用程式商店或 Edge 附加元件網站安裝
+- **Bookmarks and history.** LiteBrowser detects Chrome, Edge, Brave and Firefox profiles automatically. Select the profiles to import. **Close the source browser before importing.**
+- **Passwords.** For security, LiteBrowser uses a CSV file you export yourself and avoids reading other browsers' password databases directly.
+  1. In the source browser's password settings, choose **Export passwords**, verify your identity and save the CSV file.
+  2. On the Import page, choose **Select password CSV file**.
+  3. **Restart LiteBrowser** once to save the passwords and enable autofill.
 
-1. 工具列的拼圖按鈕 → 開啟擴充功能頁
-2. 把商店頁面的網址貼進輸入框，按「安裝」
+  This also works with app-bound encryption in newer Chrome versions, where direct reads would fail.
+- Sign-in cookies don't transfer. After importing passwords, use autofill the first time you sign in to each site.
 
-   例：`https://chromewebstore.google.com/detail/read-frog-translate-learn/modkelfkcfjpgbfmnbnllalkiogfofhb`
-   或 `https://microsoftedge.microsoft.com/addons/detail/ublock-origin/odfafepnkmbhccpbejgmiehpchacaeak`
-   （貼擴充功能 ID 本身也可以，會先找 Chrome 商店、再找 Edge。）
-3. 下載完會自動安裝，重新整理網頁後生效
+## Extensions
 
-LiteBrowser 會向商店要 `.crx`，解開成一個資料夾放在 `extensions\<擴充功能 ID>`，再交給 WebView2 載入。
-之後每次啟動都會沿用，不需要重新下載。
+### Install from the Chrome Web Store or Microsoft Edge Add-ons
 
-### 手動放資料夾
+1. Click the puzzle piece on the toolbar to open Extensions.
+2. Paste the store listing URL into the input field and click **Install**.
 
-商店上沒有、或是想裝自己改過的版本時：
+   For example, use `https://chromewebstore.google.com/detail/read-frog-translate-learn/modkelfkcfjpgbfmnbnllalkiogfofhb`
+   or `https://microsoftedge.microsoft.com/addons/detail/ublock-origin/odfafepnkmbhccpbejgmiehpchacaeak`.
 
-1. 擴充功能頁 → 「開啟擴充功能資料夾」
-2. 把解壓縮後的擴充功能資料夾（裡面要有 `manifest.json`）放進去；「解壓縮全部」多包了一層資料夾也可以
-3. 按「重新載入」（不需要先開網頁分頁）
+   You can also paste just the extension ID. LiteBrowser checks the Chrome Web Store first, then Edge Add-ons.
+3. Installation happens automatically after the download. Reload the page to activate the extension.
 
-例：uBlock Origin Lite → 到 <https://github.com/uBlockOrigin/uBOL-home/releases> 下載 `uBOLite_x.x.x.chromium.zip`，解壓縮成一個資料夾放進去。
+LiteBrowser requests the `.crx` file from the store, extracts it to `extensions\<extension ID>` and asks WebView2 to load it.
+Subsequent launches reuse the folder without downloading the extension again.
 
-限制：WebView2 不會顯示擴充功能的工具列按鈕，所以需要點按鈕才能用的擴充功能（例如密碼管理器的彈出視窗）無法使用。
+### Add an unpacked extension manually
 
-## 資料位置
+For extensions unavailable in the stores or versions you've modified yourself, follow these steps.
 
-預設在 `%LOCALAPPDATA%\LiteBrowser`：
+1. On the Extensions page, choose **Open extensions folder**.
+2. Place the unpacked extension folder containing `manifest.json` there. An extra outer folder created by **Extract All** is fine.
+3. Click **Reload**. You don't need to open a web page first.
 
-| 檔案 | 內容 |
+For example, to install uBlock Origin Lite, download `uBOLite_x.x.x.chromium.zip` from <https://github.com/uBlockOrigin/uBOL-home/releases>, extract it to a folder and place that folder in the extensions directory.
+
+**Limitation.** WebView2 doesn't display extension toolbar buttons. Extensions that require clicking one, such as a password manager's popup, won't work.
+
+## Data location
+
+The default folder is `%LOCALAPPDATA%\LiteBrowser`.
+
+| File or folder | Contents |
 |---|---|
-| `config.toml` | 設定（也可以在 ⋮ →「設定」修改） |
-| `bookmarks.json`、`history.json`、`session.json` | 書籤、歷史紀錄、上次的分頁 |
-| `zoom.json` | 各網站的縮放比例 |
-| `blocklist.txt` | 自訂封鎖網域，每行一個 |
-| `favicons\` | 網站圖示快取 |
-| `extensions\` | 擴充功能資料夾 |
-| `webview2\` | Cookie、快取、儲存的密碼 |
-| `pending-import.json` | 等待下次啟動寫入的密碼 CSV 清單 |
-| `litebrowser.log` | 執行紀錄，詳見下方「執行紀錄」（有問題時請附上） |
-| `litebrowser.old.log` | 上一份紀錄（超過 4 MB 時改名留下） |
+| `config.toml` | Settings, also available under **⋮ → Settings** |
+| `bookmarks.json`, `history.json`, `session.json` | Bookmarks, history and tabs from the previous session |
+| `zoom.json` | Zoom levels by site |
+| `blocklist.txt` | Custom blocked domains, one per line |
+| `favicons\` | Site icon cache |
+| `extensions\` | Extension folders |
+| `webview2\` | Cookies, cache and saved passwords |
+| `pending-import.json` | List of password CSV files queued for import on the next launch |
+| `litebrowser.log` | Current log (see [Logging](#logging) below). Attach it when reporting issues. |
+| `litebrowser.old.log` | Previous log, retained when the current log exceeds 4 MB |
 
-### 執行紀錄
+### Logging
 
-每一行都有本地時間（到毫秒）、等級，和寫下它的原始碼位置（`app.rs:1713`），回報問題時直接對得到程式碼。
-設定頁「資料」區的「執行紀錄的詳細程度」可以調三段，旁邊的「開啟紀錄檔」直接打開它：
+Each line includes local time to the millisecond, a log level and the source location that wrote it (such as `app.rs:1713`), making it easier to trace reported issues.
+Under **Settings → Data**, choose one of three **Log detail** levels. Click **Open log file** next to it to view the log.
 
-| 等級 | 記錄什麼 |
+| Level | What gets logged |
 |---|---|
-| 一般（預設） | 版本、Windows 與 WebView2 版本、設定、分頁的建立／凍結／釋放／關閉、載入失敗、網頁程序崩潰、視窗狀態變化、更新 |
-| 詳細 | 再加上每個操作（按了什麼、切到哪個分頁）、導覽開始／完成、網頁自己回報的錯誤（未攔截的例外、`console.error`、載入失敗的請求，附檔案與行號）、被廣告封鎖擋下的請求、MCP 呼叫 |
-| 最詳細 | 再加上所有事件（含輸入的網址）、每 2 秒的記憶體與各分頁狀態、視窗訊息（啟用／焦點／大小）、版面位置 |
+| Normal (default) | LiteBrowser, Windows and WebView2 versions, settings, tab creation, freezing, discarding and closing, load failures, web process crashes, window state changes and updates |
+| Detailed | Also records each action (what you clicked and which tab you selected), navigation starts and completions, page errors (uncaught exceptions, `console.error` and failed requests with file names and line numbers), requests blocked by the ad blocker and MCP calls |
+| Most detailed | Also records all events (including entered URLs), memory use and individual tab states every 2 seconds, window messages (activation, focus and size) and layout coordinates |
 
-網址只記網域（網頁錯誤會附出錯的檔案路徑，但不含 `?` 之後的參數；「最詳細」才記輸入的網址）；無痕分頁一律不記網址，也不收網頁錯誤。「詳細」以上檔案長得快，查完問題請調回一般。
+Normally only the domain of a URL is logged. Page errors include the file path without query parameters after `?`. Only the most detailed level records URLs you type. Incognito tabs never log URLs or collect page errors. Detailed and more verbose logs grow quickly, so return to Normal after troubleshooting.
 
-**可攜模式**：在 `LiteBrowser.exe` 旁邊建立 `portable.txt`（或 `data` 資料夾），資料就會放在 exe 旁的 `data\`。
-如果 VDI 登出後 `%LOCALAPPDATA%` 會被清空，請改用可攜模式並把 exe 放在會保留的磁碟（例如個人網路磁碟）。
-也可以用環境變數 `LITEBROWSER_DATA` 指定資料夾。
+**Portable mode.** Create `portable.txt` or a `data` folder next to `LiteBrowser.exe` to store data in `data\` beside the executable.
+If your VDI clears `%LOCALAPPDATA%` when you sign out, use portable mode and keep the executable on a persistent drive, such as a personal network drive.
+You can also specify a folder with the `LITEBROWSER_DATA` environment variable.
 
-## 設定（config.toml）
+## Settings (config.toml)
 
-| 設定 | 預設 | 說明 |
+| Setting | Default | Description |
 |---|---|---|
-| `max_live_tabs` | 2 | 同時保留網頁的分頁數（含目前分頁） |
-| `suspend_after_secs` | 30 | 背景分頁幾秒後凍結 |
-| `discard_after_mins` | 15 | 背景分頁幾分鐘後釋放 |
-| `memory_budget_mb` | 500 | 記憶體上限 |
-| `adblock` | true | 封鎖廣告／追蹤網域（重新啟動後生效） |
-| `disable_gpu` | false | 停用 GPU 不會比較省記憶體（實測 10 個網站：開分頁時的尖峰反而更高，因為改由 SwiftShader 在 GPU 程序裡軟體算圖），而且部分網站的機器人驗證需要 WebGL，所以預設不停用（重新啟動後生效） |
-| `restore_session` | true | 啟動時恢復上次的分頁 |
-| `show_bookmarks_bar` | true | 顯示書籤列 |
-| `dark_mode` | false | 深色模式（立即生效） |
-| `search_url` | Google | 搜尋網址，`{}` 會換成搜尋文字 |
-| `discard_grace_mins` | 5 | 最近看過的 2 個背景分頁在這幾分鐘內不會因為上限或記憶體而被釋放（避免切來切去一直重載） |
-| `low_memory_free_mb` | 250 | 整台機器可用記憶體低於這個值時，立刻釋放背景分頁 |
-| `devtools_dock` | "bottom" | 開發人員工具停駐的位置：`"left"`、`"bottom"` 或 `"right"` |
-| `auto_update` | true | 啟動時檢查 GitHub 有沒有新版，有就先下載好 |
-| `mcp_enabled` | false | 開啟 MCP 服務讓 LLM 操作（重新啟動後生效） |
-| `mcp_host` | 127.0.0.1 | MCP 監聽的 IP；`0.0.0.0`＝其他電腦也能連（重新啟動後生效） |
-| `mcp_port` | 0 | MCP 連接埠，0＝自動選一個沒被用的 |
-| `extra_browser_args` | 空 | 額外的 Chromium 參數（進階） |
-| `log_level` | info | 執行紀錄的詳細程度：`info`、`debug`、`trace`（立即生效） |
+| `max_live_tabs` | 2 | Number of tabs that keep their pages loaded, including the current tab |
+| `suspend_after_secs` | 30 | Seconds in the background before a tab freezes |
+| `discard_after_mins` | 15 | Minutes in the background before a tab is discarded |
+| `memory_budget_mb` | 500 | Memory limit in MB |
+| `adblock` | true | Block advertising and tracking domains (requires restart) |
+| `disable_gpu` | false | Disabling the GPU doesn't save memory. In tests with 10 sites, opening tabs actually used more peak memory because SwiftShader rendered in software inside the GPU process. Some sites also require WebGL for bot checks, so the GPU stays enabled by default (requires restart). |
+| `restore_session` | true | Restore the previous session's tabs on startup |
+| `show_bookmarks_bar` | true | Show the bookmarks bar |
+| `dark_mode` | false | Use dark mode (takes effect immediately) |
+| `search_url` | Google | Search URL with `{}` replaced by the search text |
+| `discard_grace_mins` | 5 | Minutes during which the tab limit and memory budget spare the two most recently viewed background tabs to avoid repeated reloads |
+| `low_memory_free_mb` | 250 | Immediately discard background tabs when available system memory drops below this many MB |
+| `devtools_dock` | "bottom" | Dock developer tools at `"left"`, `"bottom"` or `"right"` |
+| `auto_update` | true | Check GitHub at startup and download any available update |
+| `mcp_enabled` | false | Enable the MCP service for LLM control (requires restart) |
+| `mcp_host` | 127.0.0.1 | IP address to listen on for MCP. `0.0.0.0` allows connections from other computers (requires restart). |
+| `mcp_port` | 0 | MCP port. Set to 0 to select an available port automatically. |
+| `extra_browser_args` | empty | Additional Chromium arguments (advanced) |
+| `log_level` | info | Log detail level, one of `info`, `debug` or `trace` (takes effect immediately) |
 
-## 開發
+## Development
 
 ```sh
-cargo test                     # 核心邏輯的單元測試（任何平台都能跑）
-cargo build --release          # 只能在 Windows 上產生可執行檔
+cargo test                     # Run core logic unit tests on any platform
+cargo build --release          # Build the executable on Windows only
 ```
 
-程式結構：
+### Project structure
 
-| 檔案 | 內容 |
+| File | Purpose |
 |---|---|
-| `ui/app.slint` | 整個介面 |
-| `src/app.rs` | 分頁、事件處理、把狀態推到介面 |
-| `src/webview.rs` | WebView2 封裝（建立、事件、凍結、擴充功能、封鎖） |
-| `src/crx.rs` | 從 Chrome 線上應用程式商店或 Edge 附加元件網站下載並解開 `.crx` |
-| `src/tabs.rs` | 凍結／釋放策略（純邏輯，有測試） |
-| `src/memory.rs` | 計算整個瀏覽器程序樹的記憶體 |
-| `src/win.rs` | Slint 視窗與 WebView2 子視窗之間的 Win32 處理 |
-| 其他 | 設定、書籤／歷史、網址判斷、快捷鍵、封鎖清單 |
+| `ui/app.slint` | Entire user interface |
+| `src/app.rs` | Tab management, event handling and UI state updates |
+| `src/webview.rs` | WebView2 wrapper for creation, events, freezing, extensions and blocking |
+| `src/crx.rs` | Download and unpack `.crx` files from the Chrome Web Store or Microsoft Edge Add-ons |
+| `src/tabs.rs` | Freeze and discard policies (pure logic with tests) |
+| `src/memory.rs` | Memory accounting for the entire browser process tree |
+| `src/win.rs` | Win32 integration between the Slint window and WebView2 child windows |
+| Other files | Settings, bookmarks, history, URL detection, keyboard shortcuts and blocklist |
 
-### 發佈
+### Releases
 
-每次 push，GitHub Actions 都會在 Windows 上建置並把 exe 存成 Artifact，可以先下載測試。
-確認可用後打 tag 推上去，就會自動建立 Release：
+On every push, GitHub Actions builds on Windows and saves the executable as an artifact you can download for testing.
+Once you've verified the build, create and push a tag to publish a release automatically.
 
 ```sh
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-## 授權
+## License
 
-GPL-3.0-only（見 `LICENSE`）。介面使用 Slint，並以其 GPL-3.0 授權條款使用。
+GPL-3.0-only (see [LICENSE](LICENSE)). The interface uses Slint under its GPL-3.0 license.
 
-## 贊助
+## Support development
 
-贊助完全自願，不會解鎖任何功能。除了 Ko-fi，也可以用 [USDT 或 BTC](https://linzeyan.github.io/zh-tw/support/)。
+Donations are entirely voluntary and unlock no features. In addition to Ko-fi, you can donate [USDT or BTC](https://linzeyan.github.io/zh-tw/support/).
 
 <a href="https://ko-fi.com/C7A32D2NFU"><img height="36" src="https://storage.ko-fi.com/cdn/kofi6.png?v=6" alt="Buy Me a Coffee at ko-fi.com"></a>
